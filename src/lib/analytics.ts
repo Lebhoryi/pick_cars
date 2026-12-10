@@ -41,9 +41,18 @@ export function fullVehicleName(vehicle: Vehicle): string {
   return [vehicle.brand, vehicle.model, vehicle.trim].filter(Boolean).join(' ')
 }
 
+/**
+ * 关注状态优先级：重点关注 > 观察中 > 暂时淘汰 > 已购买。
+ * 「暂时淘汰」的车缺参数无所谓，不占缺口面板的位置。
+ */
+const FOCUS_RANK: Record<string, number> = { 重点关注: 0, 观察中: 1, 暂时淘汰: 2, 已购买: 3 }
+
 export function collectGaps(vehicles: Vehicle[], settings: AppSettings): DataGap[] {
   const gaps: DataGap[] = []
-  for (const vehicle of vehicles) {
+  const ordered = [...vehicles].sort(
+    (a, b) => (FOCUS_RANK[a.focusStatus] ?? 9) - (FOCUS_RANK[b.focusStatus] ?? 9),
+  )
+  for (const vehicle of ordered) {
     const name = vehicleName(vehicle)
     for (const { path, field } of ALL_SPEC_FIELDS) {
       if (!PRIORITY_PATHS.has(path)) continue

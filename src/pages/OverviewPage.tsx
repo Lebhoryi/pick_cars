@@ -89,6 +89,14 @@ export function OverviewPage() {
   const months = monthsUntil(data.settings.targetPurchaseDate)
   const range = landingRange(priceMap)
   const gaps = useMemo(() => collectGaps(vehicles, data.settings), [vehicles, data.settings])
+  // 暂时淘汰/已购买的车型缺参数无所谓，默认折叠，只留一行可展开
+  const [showDroppedGaps, setShowDroppedGaps] = useState(false)
+  const activeGaps = gaps.filter((gap) => {
+    const vehicle = vehicles.find((item) => item.id === gap.vehicleId)
+    return vehicle?.focusStatus !== '暂时淘汰' && vehicle?.focusStatus !== '已购买'
+  })
+  const droppedGaps = gaps.filter((gap) => !activeGaps.includes(gap))
+  const visibleGaps = showDroppedGaps ? gaps : activeGaps
   const movements = useMemo(() => priceMovements(vehicles, data.quotes, data.settings), [vehicles, data.quotes, data.settings])
   const health = dataHealth(vehicles)
 
@@ -415,11 +423,11 @@ export function OverviewPage() {
         <section className="panel p-4 sm:p-5">
           <SectionTitle
             title="待核实与数据缺口"
-            description="缺失或过期的关键参数。补齐后自动评分会更可靠。"
-            action={<Badge tone="amber">{gaps.length} 项</Badge>}
+            description="只看还在候选里的车。暂时淘汰/已购买的车型缺参数不影响决策，默认折叠。"
+            action={<Badge tone="amber">{activeGaps.length} 项</Badge>}
           />
           <div className="mt-4 space-y-2">
-            {gaps.slice(0, 8).map((gap, index) => (
+            {visibleGaps.slice(0, 8).map((gap, index) => (
               <Link
                 key={`${gap.vehicleId}-${gap.path}-${index}`}
                 to={`/garage/${gap.vehicleId}`}
@@ -435,10 +443,19 @@ export function OverviewPage() {
                 <ArrowUpRight className="size-3.5 shrink-0 text-mist-600" />
               </Link>
             ))}
-            {gaps.length === 0 ? (
+            {activeGaps.length === 0 ? (
               <div className="rounded-lg border border-dashed border-line-strong px-3 py-6 text-center text-[11px] text-mist-500">
-                关键参数都有来源标注，很好。
+                候选车型的关键参数都有来源标注，很好。
               </div>
+            ) : null}
+            {droppedGaps.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setShowDroppedGaps((value) => !value)}
+                className="w-full rounded-lg border border-dashed border-line/70 px-3 py-2 text-[10.5px] text-mist-500 transition hover:border-line-strong hover:text-mist-300"
+              >
+                {showDroppedGaps ? '收起' : '展开'}已淘汰车型的 {droppedGaps.length} 项缺口（可忽略）
+              </button>
             ) : null}
           </div>
           <div className="mt-4 flex items-center justify-between border-t border-line/60 pt-3 text-[10px] text-mist-500">
