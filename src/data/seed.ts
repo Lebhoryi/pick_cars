@@ -171,6 +171,14 @@ const sources = {
     date: CHECK_DATE,
     publisher: '搜狐汽车',
   },
+  q06Size: {
+    id: 'src_q06_size',
+    label: '汽车之家/搜狐：长安启源Q06 车身尺寸 4837×1970×1670mm，轴距 2940mm',
+    url: 'https://chejiahao.m.autohome.com.cn/info/25990503',
+    kind: 'media',
+    date: SALES_CHECK_DATE,
+    publisher: '汽车之家 / 搜狐汽车',
+  },
   q06News18a: {
     id: 'src_q06_news18a',
     label: '网通社：长安启源Q06 空间与三电信息',
@@ -441,7 +449,7 @@ const t7 = blankVehicle({
   bodyType: 'SUV',
   energyType: '纯电',
   driveType: '待核实（ULTRA 版）',
-  focusStatus: '观察中',
+  focusStatus: '暂时淘汰',
   keyCandidate: false,
   accent: '#5eead4',
   followedAt: '2026-10-20',
@@ -583,7 +591,7 @@ const mg07 = blankVehicle({
   bodyType: '轿车',
   energyType: '纯电',
   driveType: '待核实',
-  focusStatus: '观察中',
+  focusStatus: '暂时淘汰',
   keyCandidate: false,
   accent: '#fb7185',
   followedAt: '2026-10-18',
@@ -738,7 +746,7 @@ const q06 = blankVehicle({
   notes:
     '厂商指导价 16.99 万；天枢领航 Ultra 升级包 12000 元，选装后指导价 18.19 万。限时权益价 13.59 万起为车系入门价，不可直接套用到本版本。年款按 2027 款记录。',
   pros: ['80.02kWh 电池，CLTC 700km', '800V 平台，30–80% 约 9 分钟', '轴距 2940mm，前备厢 196L、后备厢 782L', 'Ultra 包 560TOPS + 256 线激光雷达'],
-  cons: ['Ultra 包需额外 1.2 万元，基础版城市 NOA 能力不同', '尺寸/整备质量/悬架等参数待补全', '品牌与智驾实际体验待验证'],
+  cons: ['Ultra 包需额外 1.2 万元，基础版城市 NOA 能力不同', '整备质量/悬架等参数待补全', '品牌与智驾实际体验待验证'],
   tags: ['重点候选', '800V', '大轴距'],
   specs: specs({
     basic: {
@@ -764,6 +772,9 @@ const q06 = blankVehicle({
       thermalMgmt: '待核实',
     },
     body: {
+      length: 4837,
+      width: 1970,
+      height: 1670,
       wheelbase: 2940,
       trunkL: 782,
       trunkMaxL: 2200,
@@ -798,6 +809,9 @@ const q06 = blankVehicle({
     'powertrain.powerKw': p('媒体', sources.q06Sohu.id, { note: '媒体口径 449 马力，折算约 330kW，待官方确认' }),
     'powertrain.fastChargeTimeMin': p('媒体', sources.q06News18a.id, { condition: 'SOC 30–80%' }),
     'powertrain.consumption': p('媒体', sources.q06News18a.id),
+    'body.length': p('媒体', sources.q06Size.id, { note: '4837mm' }),
+    'body.width': p('媒体', sources.q06Size.id, { note: '1970mm' }),
+    'body.height': p('媒体', sources.q06Size.id, { note: '1670mm' }),
     'body.wheelbase': p('媒体', sources.q06News18a.id),
     'body.trunkL': p('媒体', sources.q06News18a.id),
     'body.trunkMaxL': p('媒体', sources.q06News18a.id),
@@ -808,7 +822,7 @@ const q06 = blankVehicle({
     'adas.cityNoa': p('媒体', sources.q06Autohome.id, { note: '需选装 Ultra 包' }),
     'adas.softwareFee': p('媒体', sources.q06Autohome.id),
   },
-  sources: [sources.q06Autohome, sources.q06Sohu, sources.q06News18a],
+  sources: [sources.q06Autohome, sources.q06Sohu, sources.q06News18a, sources.q06Size],
   manualScores: manual({ price: 8.2, adas: 9.3, chassis: 8.3, range: 9.3, space: 9.6, cockpit: 9.2, brand: 7.8 }),
 })
 
@@ -979,7 +993,7 @@ const c10 = blankVehicle({
   bodyType: 'SUV',
   energyType: '纯电',
   driveType: '后置后驱（待核实）',
-  focusStatus: '观察中',
+  focusStatus: '暂时淘汰',
   keyCandidate: false,
   accent: '#a3e635',
   coverImage: '/cars/v_c10.jpg',
@@ -1050,7 +1064,7 @@ const c11 = blankVehicle({
   bodyType: 'SUV',
   energyType: '纯电',
   driveType: '后置后驱（待核实）',
-  focusStatus: '观察中',
+  focusStatus: '暂时淘汰',
   keyCandidate: false,
   accent: '#f0abfc',
   coverImage: '/cars/v_c11.jpg',

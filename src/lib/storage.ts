@@ -564,6 +564,29 @@ function migrateSalesToAutolink(data: AppData): AppData {
 }
 
 /**
+ * 关注状态对齐 seed（2026-12-10）：
+ * 用户 2026-12-10 明确「极狐 T7、MG07、零跑 C10/C11 优先级放到最低」，
+ * seed 里已改为「暂时淘汰」。老数据若仍是旧值（观察中/重点关注），覆盖成 seed 值；
+ * 用户自己改成「已购买」的一律不动。
+ */
+const DEMOTED_SEED_VEHICLES = new Set(['v_t7', 'v_mg07', 'v_c10', 'v_c11'])
+
+function syncSeedFocusStatus(data: AppData): AppData {
+  const seed = seedData()
+  const target = new Map(
+    seed.vehicles.filter((vehicle) => DEMOTED_SEED_VEHICLES.has(vehicle.id)).map((vehicle) => [vehicle.id, vehicle.focusStatus]),
+  )
+  let changed = false
+  const vehicles = data.vehicles.map((vehicle) => {
+    const next = target.get(vehicle.id)
+    if (!next || vehicle.focusStatus === next || vehicle.focusStatus === '已购买') return vehicle
+    changed = true
+    return { ...vehicle, focusStatus: next }
+  })
+  return changed ? { ...data, vehicles } : data
+}
+
+/**
  * 销量月份前推（2026-12-10）：seed 补了新月份（如 2026-11），本地已有数据不会自动带上。
  * 只对 seed 车型补「比本地最新月份更新」且本地没有记录的月份：
  * - 不覆盖已有记录（用户改过的数字保留）
@@ -673,7 +696,7 @@ export function loadData(): LoadResult {
       }
     }
     return {
-      data: syncSeedSalesMonths(syncSeedVehicles(migrateSalesToAutolink(migrateSeedScores(fillSeedCovers(parsed.data))))),
+      data: syncSeedFocusStatus(syncSeedSalesMonths(syncSeedVehicles(migrateSalesToAutolink(migrateSeedScores(fillSeedCovers(parsed.data)))))),
       source: 'storage',
     }
   } catch {
