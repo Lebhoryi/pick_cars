@@ -1,3 +1,4 @@
+import { assetUrl } from '@/lib/image'
 import { useId } from 'react'
 import { Star } from 'lucide-react'
 import type { FocusStatus, Vehicle, Verification } from '@/types'
@@ -152,7 +153,7 @@ export function VehicleCover({
       />
       {image ? (
         <img
-          src={image}
+          src={assetUrl(image)}
           alt={`${vehicle.brand} ${vehicle.model}`}
           className="absolute inset-0 size-full object-cover"
           loading="lazy"

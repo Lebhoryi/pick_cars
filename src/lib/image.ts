@@ -67,3 +67,15 @@ export function formatBytes(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`
   return `${(bytes / 1024 / 1024).toFixed(2)} MB`
 }
+
+/**
+ * 静态资源路径 → 可部署路径。
+ * 子路径部署（GitHub Pages 项目页 /pick_cars/）时，`/cars/x.jpg` 会指向域名根 → 404；
+ * 这里统一转成相对 `BASE_URL`，dev（/）与线上（./）都对。
+ * data:/blob:/http(s) 原样返回。
+ */
+export function assetUrl(path?: string): string | undefined {
+  if (!path) return undefined
+  if (/^(data:|blob:|https?:)/i.test(path)) return path
+  return `${import.meta.env.BASE_URL}${path.replace(/^\/+/, '')}`
+}
