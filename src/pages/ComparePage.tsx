@@ -668,7 +668,7 @@ function buildRows(
   add('能耗与长期使用成本', '每公里综合成本', vehicles.map((v) => { const perKm = cost(v).perKm; return perKm === null ? null : Math.round(perKm * 100) / 100 }), 'lower', 'number', (value) => `¥${value} /km`)
 
   const salesOf = (vehicle: Vehicle) => salesMap[vehicle.id]
-  const windowEnd = salesMap[vehicles[0]?.id ?? '']?.windowEnd ?? '2026-10'
+  const windowEnd = salesMap[vehicles[0]?.id ?? '']?.windowEnd ?? '2026-11'
 
   add('销量表现', '上市时间', vehicles.map((v) => v.specs.basic.launchDate || null), 'none', 'text')
   add(

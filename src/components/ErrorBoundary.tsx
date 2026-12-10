@@ -50,7 +50,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <button
               type="button"
               onClick={() => {
-                window.location.href = '/'
+                window.location.hash = '#/'
               }}
               className="inline-flex h-9 items-center rounded-lg border border-line-strong px-4 text-xs text-mist-200"
             >

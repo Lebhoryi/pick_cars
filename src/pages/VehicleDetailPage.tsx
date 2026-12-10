@@ -1146,7 +1146,7 @@ export function VehicleDetailPage() {
         open={salesOpen}
         vehicle={vehicle}
         records={data.sales.filter((record) => record.vehicleId === vehicle.id)}
-        windowEnd={salesMap[vehicle.id]?.windowEnd ?? '2026-10'}
+        windowEnd={salesMap[vehicle.id]?.windowEnd ?? '2026-11'}
         onClose={() => setSalesOpen(false)}
       />
 

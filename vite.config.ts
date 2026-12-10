@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 import { fileURLToPath, URL } from 'node:url'
 
 export default defineConfig({
+  // './' = 产物用相对路径，可放 GitHub Pages 项目子路径 / Cloudflare Pages 等任意静态托管
+  base: './',
   plugins: [react(), tailwindcss()],
   resolve: {
     alias: {

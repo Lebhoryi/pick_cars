@@ -454,7 +454,7 @@ export function OverviewPage() {
 
       <ChartFrame
         title="2026 销量对比"
-        description="窗口 = 上市月与 2026-01 中较晚者 → 最新已公布月份（2026-10）。全部为中国汽车工程学会 Autolink 零售量，柱尾百分比是数据覆盖度。"
+        description="窗口 = 上市月与 2026-01 中较晚者 → 最新已公布月份（2026-11）。全部为零售量（2026-11 起改用汽车之家车型月销榜，与 Autolink 同为乘联会零售口径），柱尾百分比是数据覆盖度。"
         action={<Badge tone="teal">统一零售口径</Badge>}
       >
         <SalesBarChart

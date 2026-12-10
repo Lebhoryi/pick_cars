@@ -37,7 +37,7 @@ import {
 import { ALL_SPEC_FIELDS } from '@/data/specSchema'
 import { seedData } from '@/data/seed'
 import { clamp, isNum, toNumberOrNull } from '@/lib/format'
-import { normalizeMonth } from '@/lib/sales'
+import { monthIndex, normalizeMonth } from '@/lib/sales'
 
 type Rec = Record<string, unknown>
 
@@ -564,6 +564,33 @@ function migrateSalesToAutolink(data: AppData): AppData {
 }
 
 /**
+ * 销量月份前推（2026-12-10）：seed 补了新月份（如 2026-11），本地已有数据不会自动带上。
+ * 只对 seed 车型补「比本地最新月份更新」且本地没有记录的月份：
+ * - 不覆盖已有记录（用户改过的数字保留）
+ * - 不回填历史缺月（避免把用户删掉的旧数据复活）
+ */
+function syncSeedSalesMonths(data: AppData): AppData {
+  const seed = seedData()
+  const seedVehicleIds = new Set(seed.sales.map((sale) => sale.vehicleId))
+  const localLatest = new Map<string, string>()
+  for (const record of data.sales) {
+    if (!seedVehicleIds.has(record.vehicleId)) continue
+    const current = localLatest.get(record.vehicleId)
+    if (!current || monthIndex(record.month) > monthIndex(current)) {
+      localLatest.set(record.vehicleId, record.month)
+    }
+  }
+  const existing = new Set(data.sales.map((record) => `${record.vehicleId}|${record.month}`))
+  const additions = seed.sales.filter((record) => {
+    if (existing.has(`${record.vehicleId}|${record.month}`)) return false
+    const latest = localLatest.get(record.vehicleId)
+    return latest ? monthIndex(record.month) > monthIndex(latest) : true
+  })
+  if (additions.length === 0) return data
+  return { ...data, sales: [...data.sales, ...additions] }
+}
+
+/**
  * 车型库与 seed 对齐（2026-11-10）：
  * - 删掉 seed 里已移除的车型（如银河 TT），连带清掉它的报价/销量/车评/对比选择
  * - 补上 seed 新增的车型（如领克 08 EM-P）
@@ -646,7 +673,7 @@ export function loadData(): LoadResult {
       }
     }
     return {
-      data: syncSeedVehicles(migrateSalesToAutolink(migrateSeedScores(fillSeedCovers(parsed.data)))),
+      data: syncSeedSalesMonths(syncSeedVehicles(migrateSalesToAutolink(migrateSeedScores(fillSeedCovers(parsed.data))))),
       source: 'storage',
     }
   } catch {

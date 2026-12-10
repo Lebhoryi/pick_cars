@@ -31,7 +31,7 @@ import {
 import { SCORE_DIM_IDS } from '@/types'
 
 export const CHECK_DATE = '2026-10-28'
-export const SALES_CHECK_DATE = '2026-11-02'
+export const SALES_CHECK_DATE = '2026-12-10'
 export const TAX_POLICY_URL = 'https://fgk.chinatax.gov.cn/zcfgk/c102416/c5207352/content.html'
 
 type SpecPartial = { [K in keyof VehicleSpecs]?: Partial<VehicleSpecs[K]> }
@@ -386,6 +386,14 @@ const sources = {
     kind: 'media',
     date: '2026-11-10',
     publisher: '中国汽车工程学会',
+  },
+  autohomeRank: {
+    id: 'src_autohome_rank',
+    label: '汽车之家车型月销量榜（乘联会零售口径）：分车型月度零售',
+    url: 'https://car.m.autohome.com.cn/carseriesrank/list/?typeid=1&levelid=18',
+    kind: 'media',
+    date: '2026-12-10',
+    publisher: '汽车之家 / 乘联会',
   },
   gasgooC10: {
     id: 'src_gasgoo_c10',
@@ -1531,8 +1539,8 @@ const quotes: PriceQuote[] = [
 ]
 
 // ── 销量 ─────────────────────────────────────────────────────────────
-// 核对基准 2026-11-02（各家 11-01 公布 10 月销量）。
-// 统计窗口 = max(上市月, 2026-01) → 2026-10；单位「辆」。
+// 核对基准 2026-12-10（各家 12-01 公布 11 月销量；分车型零售榜 12-08 起可查）。
+// 统计窗口 = max(上市月, 2026-01) → 2026-11；单位「辆」。
 // 只有品牌战报能拆分到车型的月份才有数字，其余按月建「待核实」占位，不补 0。
 function sale(
   id: string,
@@ -1573,42 +1581,52 @@ const sales: SalesRecord[] = [
   sale('sale_海狮06_202608', 'v_seal06', '2026-08', 13887, '零售', '媒体', sources.autolink, '海狮06 车系零售（含 DM-i 与 EV；EV 单列口径见盖世，数值不同）。'),
   sale('sale_海狮06_202609', 'v_seal06', '2026-09', 14821, '零售', '媒体', sources.autolink, '海狮06 车系零售（含 DM-i 与 EV；EV 单列口径见盖世，数值不同）。'),
   sale('sale_海狮06_202610', 'v_seal06', '2026-10', 16902, '零售', '媒体', sources.autolink, '海狮06 车系零售（含 DM-i 与 EV；EV 单列口径见盖世，数值不同）。'),
+  sale('sale_海狮06_202611', 'v_seal06', '2026-11', 19329, '零售', '媒体', sources.autohomeRank, '海狮06 车系零售（含 DM-i 与 EV）；11 月榜中型 SUV 第 2，环比 +14.4%。'),
 
   // MG07
   sale('sale_mg07_202608', 'v_mg07', '2026-08', null, '待核实', '待核实', sources.autolink, '8 月 21 日上市，当月零售未单独统计；9 月首个完整月 14577，10 月 12393。'),
   sale('sale_mg07_202609', 'v_mg07', '2026-09', 14577, '零售', '媒体', sources.autolink, '8 月 21 日上市，当月零售未单独统计；9 月首个完整月 14577，10 月 12393。'),
   sale('sale_mg07_202610', 'v_mg07', '2026-10', 12393, '零售', '媒体', sources.autolink, '8 月 21 日上市，当月零售未单独统计；9 月首个完整月 14577，10 月 12393。'),
+  sale('sale_mg07_202611', 'v_mg07', '2026-11', 11743, '零售', '媒体', sources.autohomeRank, 'MG 07 EV 零售（轿车榜第 11）；混动版量小、榜单未单列，故按纯电口径记。'),
 
   // IDT6
   sale('sale_idt6_202609', 'v_idt6', '2026-09', 111, '零售', '媒体', sources.autolink, '9 月 22 日上市当月零售仅 111（渠道铺货为主）；10 月放量到 12032，与官方「大定破 2.7 万」节奏一致。'),
   sale('sale_idt6_202610', 'v_idt6', '2026-10', 12032, '零售', '媒体', sources.autolink, '9 月 22 日上市当月零售仅 111（渠道铺货为主）；10 月放量到 12032，与官方「大定破 2.7 万」节奏一致。'),
+  sale('sale_idt6_202611', 'v_idt6', '2026-11', 11010, '零售', '媒体', sources.autohomeRank, '11 月零售 11010，环比 -8.5%；中型 SUV 第 7，放量后首次回落。'),
 
   // C10
   sale('sale_c10_202607', 'v_c10', '2026-07', 10053, '零售', '媒体', sources.autolink, '零跑 C10 车系零售（含纯电与增程）。'),
   sale('sale_c10_202608', 'v_c10', '2026-08', 10200, '零售', '媒体', sources.autolink, '零跑 C10 车系零售（含纯电与增程）。'),
   sale('sale_c10_202609', 'v_c10', '2026-09', 10103, '零售', '媒体', sources.autolink, '零跑 C10 车系零售（含纯电与增程）。'),
   sale('sale_c10_202610', 'v_c10', '2026-10', 10802, '零售', '媒体', sources.autolink, '零跑 C10 车系零售（含纯电与增程）。'),
+  sale('sale_c10_202611', 'v_c10', '2026-11', 13409, '零售', '媒体', sources.autohomeRank, '零跑 C10 车系零售（含纯电与增程）；11 月中型 SUV 第 5，环比 +24.1%。'),
 
   // C11
   sale('sale_c11_202607', 'v_c11', '2026-07', 6996, '零售', '媒体', sources.autolink, '零跑 C11 车系零售；8–9 月被 C10/C16 分流后回落，10 月回升。'),
   sale('sale_c11_202608', 'v_c11', '2026-08', 4260, '零售', '媒体', sources.autolink, '零跑 C11 车系零售；8–9 月被 C10/C16 分流后回落，10 月回升。'),
   sale('sale_c11_202609', 'v_c11', '2026-09', 4341, '零售', '媒体', sources.autolink, '零跑 C11 车系零售；8–9 月被 C10/C16 分流后回落，10 月回升。'),
   sale('sale_c11_202610', 'v_c11', '2026-10', 5884, '零售', '媒体', sources.autolink, '零跑 C11 车系零售；8–9 月被 C10/C16 分流后回落，10 月回升。'),
+  sale('sale_c11_202611', 'v_c11', '2026-11', 4800, '零售', '媒体', sources.autohomeRank, '零跑 C11 车系零售；11 月环比 -18.4%，继续被 C10/C16 分流。'),
 
   // Q06
   sale('sale_q06_202609', 'v_q06', '2026-09', 2724, '零售', '媒体', sources.autolink, '9 月 23 日上市，当月零售 2724（交付起步）；10 月首个完整月 10105，与官方「首月交付 10105 台」一致。'),
   sale('sale_q06_202610', 'v_q06', '2026-10', 10105, '零售', '媒体', sources.autolink, '9 月 23 日上市，当月零售 2724（交付起步）；10 月首个完整月 10105，与官方「首月交付 10105 台」一致。'),
+  sale('sale_q06_202611', 'v_q06', '2026-11', 10403, '零售', '媒体', sources.autohomeRank, '11 月零售 10403（官方战报 10398，差 5 台为口径微差）；中型 SUV 第 9，连续两月破万。'),
 
   // T7
   sale('sale_t7_202609', 'v_t7', '2026-09', 2332, '零售', '媒体', sources.autolink, '9 月 16 日上市，9 月零售 2332；10 月 8131，环比 +249%。'),
   sale('sale_t7_202610', 'v_t7', '2026-10', 8131, '零售', '媒体', sources.autolink, '9 月 16 日上市，9 月零售 2332；10 月 8131，环比 +249%。'),
+  sale('sale_t7_202611', 'v_t7', '2026-11', 10321, '零售', '媒体', sources.autohomeRank, '11 月零售 10321，环比 +26.9%；中大型 SUV 第 5，首次破万。'),
 
   // S07
   sale('sale_s07_202607', 'v_s07', '2026-07', 3766, '零售', '媒体', sources.autolink, '深蓝 S07 车系零售（BEV+REEV）；8–9 月低谷，10 月改款后回升。'),
   sale('sale_s07_202608', 'v_s07', '2026-08', 1554, '零售', '媒体', sources.autolink, '深蓝 S07 车系零售（BEV+REEV）；8–9 月低谷，10 月改款后回升。'),
   sale('sale_s07_202609', 'v_s07', '2026-09', 1515, '零售', '媒体', sources.autolink, '深蓝 S07 车系零售（BEV+REEV）；8–9 月低谷，10 月改款后回升。'),
   sale('sale_s07_202610', 'v_s07', '2026-10', 4059, '零售', '媒体', sources.autolink, '深蓝 S07 车系零售（BEV+REEV）；8–9 月低谷，10 月改款后回升。'),
-  // 领克 08 EM-P（2027 款）：2026-11-05 上市，2026 年窗口内无零售数据，待 2026-11 数据公布后补录
+  sale('sale_s07_202611', 'v_s07', '2026-11', 3759, '零售', '媒体', sources.autohomeRank, '深蓝 S07 车系零售（BEV+REEV）；全新 S07 AI 激光版 11-27 上市，11 月仍以老款交付为主，环比 -7.4%。'),
+
+  // 领克 08 EM-P（2027 款）：2026-11-05 上市
+  sale('sale_lynk08_202611', 'v_lynk08', '2026-11', 1390, '零售', '媒体', sources.autohomeRank, '2027 款 11-05 上市，上市当月车系零售 1390（含在售老款）；中型 SUV 第 36，爬坡期。'),
 ]
 
 
