@@ -20,7 +20,7 @@ import {
 import type { AppSettings, CostResult, PriceQuote, SalesSummary, ScoreResult, Vehicle } from '@/types'
 import { SCORE_DIMS } from '@/types'
 import { formatDate, formatWan, isNum } from '@/lib/format'
-import { formatUnitsCompact } from '@/lib/sales'
+import { formatUnitsCompact, shortMonth } from '@/lib/sales'
 import { computeBreakdown } from '@/lib/price'
 import { vehicleName } from '@/lib/analytics'
 
@@ -400,6 +400,113 @@ function SalesTooltip({ active, payload }: any) {
             </span>
           </div>
         ) : null}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * 按月拆分的销量柱状图：X 轴 = 月份，每个月份一组柱，每根柱 = 一个车型。
+ * 与 SalesBarChart（累计汇总）互补——这里不做任何合计。
+ */
+export function SalesMonthlyChart({
+  vehicles,
+  salesMap,
+  onSelect,
+  height = 300,
+}: {
+  vehicles: Vehicle[]
+  salesMap: Record<string, SalesSummary>
+  onSelect?: (id: string) => void
+  height?: number
+}) {
+  const withData = vehicles.filter((vehicle) => {
+    const summary = salesMap[vehicle.id]
+    return summary && summary.series.some((point) => isNum(point.units))
+  })
+
+  if (withData.length === 0) {
+    return (
+      <div className="flex h-[200px] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong/70 text-center">
+        <span className="text-xs text-mist-400">还没有逐月销量数据</span>
+      </div>
+    )
+  }
+
+  // 月份并集，升序
+  const months = Array.from(
+    new Set(withData.flatMap((vehicle) => salesMap[vehicle.id]?.months ?? [])),
+  ).sort()
+
+  const data = months.map((month) => {
+    const row: Record<string, string | number | null> = { month, label: shortMonth(month) }
+    for (const vehicle of withData) {
+      const point = salesMap[vehicle.id]?.series.find((item) => item.month === month)
+      row[vehicle.id] = isNum(point?.units) ? (point!.units as number) : null
+    }
+    return row
+  })
+
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <BarChart data={data} margin={{ top: 8, right: 8, bottom: 4, left: 0 }} barGap={2}>
+        <CartesianGrid vertical={false} stroke="var(--t-chart-grid)" strokeDasharray="3 3" />
+        <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ ...AXIS, fontSize: 10 }} />
+        <YAxis
+          axisLine={false}
+          tickLine={false}
+          width={44}
+          tick={{ ...AXIS, fontSize: 10 }}
+          tickFormatter={(value: number) => (value >= 10000 ? `${value / 10000}万` : String(value))}
+        />
+        <Tooltip content={<SalesMonthlyTooltip vehicles={withData} />} cursor={{ fill: 'var(--t-row-hover)' }} />
+        <Legend
+          wrapperStyle={{ fontSize: 10, paddingTop: 6 }}
+          iconType="circle"
+          iconSize={7}
+          formatter={(value: string) => {
+            const vehicle = withData.find((item) => item.id === value)
+            return <span style={{ color: 'var(--t-chart-axis)' }}>{vehicle ? `${vehicle.brand} ${vehicle.model}` : value}</span>
+          }}
+        />
+        {withData.map((vehicle) => (
+          <Bar
+            key={vehicle.id}
+            dataKey={vehicle.id}
+            name={vehicle.id}
+            fill={vehicle.accent}
+            fillOpacity={0.85}
+            radius={[3, 3, 0, 0]}
+            maxBarSize={22}
+            cursor={onSelect ? 'pointer' : 'default'}
+            onClick={() => onSelect?.(vehicle.id)}
+          />
+        ))}
+      </BarChart>
+    </ResponsiveContainer>
+  )
+}
+
+function SalesMonthlyTooltip({ active, payload, label, vehicles }: any) {
+  if (!active || !payload?.length) return null
+  const rows = payload.filter((item: any) => isNum(item.value))
+  if (rows.length === 0) return null
+  return (
+    <div className="rounded-xl border border-line-strong bg-ink-850/98 px-3 py-2.5 shadow-2xl backdrop-blur-xl">
+      <div className="mb-1.5 text-[10px] uppercase tracking-wider text-mist-500">{label}</div>
+      <div className="space-y-1">
+        {rows.map((item: any) => {
+          const vehicle = (vehicles as Vehicle[]).find((v) => v.id === item.dataKey)
+          return (
+            <div key={String(item.dataKey)} className="flex items-center gap-2 text-[11px]">
+              <span className="size-1.5 rounded-full" style={{ background: item.color }} />
+              <span className="text-mist-400">{vehicle ? `${vehicle.brand} ${vehicle.model}` : item.dataKey}</span>
+              <span className="num ml-auto font-medium text-mist-100">
+                {(item.value as number).toLocaleString('zh-CN')} 辆
+              </span>
+            </div>
+          )
+        })}
       </div>
     </div>
   )

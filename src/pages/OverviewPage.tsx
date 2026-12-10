@@ -28,7 +28,7 @@ import { Segmented } from '@/components/ui/Field'
 import { VehicleCard } from '@/components/vehicle/VehicleCard'
 import { VehicleTable } from '@/components/vehicle/VehicleTable'
 import { VehicleFormModal } from '@/components/vehicle/VehicleFormModal'
-import { ScoreBarChart, ScoreRadarChart, SalesBarChart, ChartFrame } from '@/components/charts/Charts'
+import { ScoreBarChart, ScoreRadarChart, SalesBarChart, SalesMonthlyChart, ChartFrame } from '@/components/charts/Charts'
 import { ScoreRing } from '@/components/vehicle/VehicleVisuals'
 
 type ViewMode = 'cards' | 'table'
@@ -453,9 +453,21 @@ export function OverviewPage() {
       </div>
 
       <ChartFrame
-        title="2026 销量对比"
-        description="窗口 = 上市月与 2026-01 中较晚者 → 最新已公布月份（2026-11）。全部为零售量（2026-11 起改用汽车之家车型月销榜，与 Autolink 同为乘联会零售口径），柱尾百分比是数据覆盖度。"
+        title="2026 逐月销量"
+        description="按月分开看，不做合计。X 轴 = 月份，每个月份一组柱、每根柱一个车型；悬停看具体辆数，点柱子进车型销量页。全部为零售量（2026-11 起改用汽车之家车型月销榜，与 Autolink 同为乘联会零售口径）。"
         action={<Badge tone="teal">统一零售口径</Badge>}
+      >
+        <SalesMonthlyChart
+          vehicles={vehicles}
+          salesMap={salesMap}
+          onSelect={(id) => navigate(`/garage/${id}?tab=sales`)}
+        />
+      </ChartFrame>
+
+      <ChartFrame
+        title="窗口累计（非月销）"
+        description="窗口 = 上市月与 2026-01 中较晚者 → 最新已公布月份（2026-11）。这里是窗口内累计值，柱尾百分比是数据覆盖度；要看单月请用上面的逐月图。"
+        action={<Badge tone="neutral">累计</Badge>}
       >
         <SalesBarChart
           vehicles={vehicles}
