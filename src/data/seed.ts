@@ -139,6 +139,14 @@ const sources = {
     date: '2026-09-30',
     publisher: 'IT之家',
   },
+  s07Size: {
+    id: 'src_s07_size',
+    label: '搜狐/凤凰/中关村在线：深蓝S07 AI 激光版 车身尺寸 4750×1930×1625mm，轴距 2900mm',
+    url: 'https://www.sohu.com/a/1081928547_430526',
+    kind: 'media',
+    date: SALES_CHECK_DATE,
+    publisher: '搜狐汽车 / 凤凰网 / ZOL',
+  },
   s07Autohome: {
     id: 'src_s07_autohome',
     label: '汽车之家：深蓝S07 参数配置表',
@@ -655,7 +663,7 @@ const s07 = blankVehicle({
   followedAt: '2026-10-02',
   reason: '重点候选：725km CLTC、激光雷达、限时 16.99 万，续航与智驾的平衡点。',
   notes:
-    '指导价 17.59 万，限时权益价 16.99 万；AI 激光版限时免费开通价值 1.5 万元智驾系统。年款为 2026 款（2026-09-30 上市）。部分尺寸/驱动信息待官方配置表核对。',
+    '指导价 17.59 万，限时权益价 16.99 万；AI 激光版限时免费开通价值 1.5 万元智驾系统。年款为 2026 款（2026-09-30 上市）。尺寸按媒体口径 4750×1930×1625 / 轴距 2900；驱动形式待官方配置表核对。',
   pros: ['86.7kWh 电池，CLTC 725km', '激光雷达 + 城区/高速领航，限时免费开通', '15.6" 中控，座舱配置较完整', '限时价 16.99 万，性价比高'],
   cons: ['车身尺寸与后排空间数据待核实', '品牌服务网络与保值率一般', '智驾芯片算力/供应商待核实'],
   tags: ['重点候选', '长续航', '激光雷达'],
@@ -682,7 +690,12 @@ const s07 = blankVehicle({
       thermalMgmt: '待核实',
       v2lKw: 6,
     },
-    body: {},
+    body: {
+      length: 4750,
+      width: 1930,
+      height: 1625,
+      wheelbase: 2900,
+    },
     chassis: {
       tuning: '',
     },
@@ -719,10 +732,14 @@ const s07 = blankVehicle({
     'powertrain.fastChargeTimeMin': p('媒体', sources.s07Autohome.id, { condition: 'SOC 30–80%' }),
     'powertrain.consumption': p('媒体', sources.s07Autohome.id),
     'powertrain.v2lKw': p('媒体', sources.s07Autohome.id),
+    'body.length': p('媒体', sources.s07Size.id, { note: '4750mm' }),
+    'body.width': p('媒体', sources.s07Size.id, { note: '1930mm' }),
+    'body.height': p('媒体', sources.s07Size.id, { note: '1625mm' }),
+    'body.wheelbase': p('媒体', sources.s07Size.id, { note: '2900mm' }),
     'adas.cityNoa': p('媒体', sources.s07Xinhua.id, { note: '官方称 AI 激光版免费开通智驾系统' }),
     'adas.lidar': p('媒体', sources.s07Xinhua.id),
   },
-  sources: [sources.s07Xinhua, sources.s07Ithome, sources.s07Autohome],
+  sources: [sources.s07Xinhua, sources.s07Ithome, sources.s07Autohome, sources.s07Size],
   manualScores: manual({ price: 8.5, adas: 8.8, chassis: 8.0, range: 9.0, space: 8.2, cockpit: 8.5, brand: 7.2 }),
 })
 
