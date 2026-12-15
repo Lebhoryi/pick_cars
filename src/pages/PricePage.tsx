@@ -26,7 +26,10 @@ import { PriceTrendChart } from '@/components/charts/Charts'
 import { StatusBadge, VehicleCover, VerificationBadge } from '@/components/vehicle/VehicleVisuals'
 
 // 按查询日保留公开挂牌价，不把门店未确认的条件写入个人报价。
-const hangzhouListings = [
+const hangzhouListings: Array<{
+  model: string; trim: string; source: string; href?: string; sourceDate?: string; listedLabel?: string
+  dealers: string; listed: number; guide: number; insurance: number; pack?: number; regularPack?: number
+}> = [
   { model: '大众 ID. AURA T6', trim: '2026 款 660 Max 激光雷达版', source: '7870/price330100_t183744',
     dealers: '7 家报 14.99 万，1 家报 15.99 万', listed: 149900, guide: 149900, insurance: 6200 },
   { model: '比亚迪海狮 06 EV', trim: '2026 款 605 旗舰版', source: '7655/price330100_t181454',
@@ -37,6 +40,10 @@ const hangzhouListings = [
     dealers: '3 家均报裸车 16.59 万', listed: 165900, guide: 169900, insurance: 6800, pack: 9900, regularPack: 12000 },
   { model: '领克 08 EM-P', trim: '2027 款 230 超长续航 Ultra', source: '7059/price330100_t184426',
     dealers: '6 家均报 17.98 万，已排除 17.38 万置换价', listed: 179800, guide: 185800, insurance: 7000 },
+  { model: '比亚迪第三代唐 EV', trim: '2027 款 850KM 后驱激光旗舰型', source: '第三代唐官方指导价', href: 'https://www.xinhuanet.com/auto/20261126/a43fe0a17bb94f978743fd168df49fef/c.html', sourceDate: '2026-11-24', listedLabel: '官方指导价',
+    dealers: '指导价 21.99 万；杭州无置换门店价待询', listed: 219900, guide: 219900, insurance: 6500 },
+  { model: '比亚迪海狮08 EV', trim: '2026 款 900KM 后驱尊荣型（5座）', source: '杭州广成骏迪店版型挂牌', href: 'https://auto.zol.com.cn/1271/12717938.html', sourceDate: '2026-11-08',
+    dealers: '广成骏迪店挂牌 23.99 万，优惠栏 0；12 月无置换现价待询', listed: 239900, guide: 239900, insurance: 6500 },
 ]
 
 function HangzhouPrices() {
@@ -46,19 +53,19 @@ function HangzhouPrices() {
 
   return (
     <section className="panel mb-5 p-4 sm:p-5" aria-label="杭州无置换购车参考">
-      <SectionTitle title="杭州新购 · 无置换估算" description={`${formatDate(checkedAt)} 查询 · 40 条门店挂牌记录。低价能否无置换、无贷款成交，需门店确认。`} />
+      <SectionTitle title="杭州新购 · 无置换估算" description={`${formatDate(checkedAt)} 汇总公开挂牌及指导价；各行显示来源日期。无置换、无贷款最终成交价需门店书面确认。`} />
       <div className="mt-3 divide-y divide-line/60">
-        {hangzhouListings.map(({ model, trim, source, dealers, listed, guide, insurance, pack = 0, regularPack = 0 }) => (
+        {hangzhouListings.map(({ model, trim, source, href, sourceDate, listedLabel, dealers, listed, guide, insurance, pack = 0, regularPack = 0 }) => (
           <div key={source} className="grid gap-2 py-3 text-xs sm:grid-cols-[minmax(0,1fr)_repeat(3,7.5rem)] sm:items-center">
             <div>
-              <a className="inline-flex items-center gap-1 font-medium text-mist-100 hover:text-accent" href={`https://db.auto.sohu.com/model_${source}`} target="_blank" rel="noreferrer">
+              <a className="inline-flex items-center gap-1 font-medium text-mist-100 hover:text-accent" href={href ?? `https://db.auto.sohu.com/model_${source}`} target="_blank" rel="noreferrer">
                 {model} <ExternalLink className="size-3" />
               </a>
               <div className="mt-1 text-mist-300">{trim}</div>
-              <div className="mt-1 text-[11px] leading-4 text-mist-400">{dealers} · 保险估 {formatYuan(insurance)}</div>
+              <div className="mt-1 text-[11px] leading-4 text-mist-400">{dealers}{sourceDate ? ` · 来源 ${formatDate(sourceDate)}` : ''} · 保险估 {formatYuan(insurance)}</div>
             </div>
             <dl className="grid grid-cols-3 gap-1 sm:col-span-3 sm:text-right">
-              <div><dt className="text-mist-400">裸车最低挂牌</dt><dd className="num mt-1">{formatWan(listed)}</dd></div>
+              <div><dt className="text-mist-400">{listedLabel ?? '裸车最低挂牌'}</dt><dd className="num mt-1">{formatWan(listed)}</dd></div>
               <div><dt className="text-mist-400">按挂牌估算¹</dt><dd className="num mt-1 text-accent">{landing(listed + pack, insurance)}</dd></div>
               <div><dt className="text-mist-400">指导价落地</dt><dd className="num mt-1">{landing(guide + regularPack, insurance)}</dd></div>
             </dl>
@@ -66,8 +73,8 @@ function HangzhouPrices() {
         ))}
       </div>
       <div className="space-y-1 border-t border-line/60 pt-3 text-[11px] leading-5 text-mist-400">
-        <p>¹ 假设最低挂牌价可直接新购。两列落地均按新能源购置税减半估算，含保险、上牌 500 元，不扣置换、金融或区补。点车型查看搜狐汽车杭州报价。</p>
-        <p>Q06 挂牌不含 Ultra 包。两列落地分别加计<a className="text-accent underline" href="https://chejiahao.m.autohome.com.cn/info/26686318" target="_blank" rel="noreferrer">限时 9,900 元</a>和原价 12,000 元，优惠能否同享待确认。以上估算独立于个人报价与排名。</p>
+        <p>¹ 假设参考价可按无置换新购。落地均按当前设置的购置税政策估算，含保险、上牌 500 元，不扣置换、金融或区补。每条价格标注来源日期，旧挂牌不能替代当天门店报价。</p>
+        <p>Q06 挂牌不含 Ultra 包。两列落地分别加计<a className="text-accent underline" href="https://chejiahao.m.autohome.com.cn/info/26686318" target="_blank" rel="noreferrer">限时 9,900 元</a>和原价 12,000 元，优惠能否同享待确认。海狮08车主现金优惠反馈记在车型报价备注中，未经杭州门店书面确认不扣价。以上估算独立于个人报价与排名。</p>
       </div>
     </section>
   )

@@ -42,8 +42,8 @@ test('升级只填缺失尺寸并带来源，保留关注状态、手动销量�
   const store = local(old)
   const loaded = loadData()
   const { data } = loaded
-  assert.equal(data.version, 2)
-  assert.equal(data.vehicles.length, 8)
+  assert.equal(data.version, 3)
+  assert.equal(data.vehicles.length, 10)
   assert.equal(data.vehicles.find(v => v.id === 'v_t7')!.focusStatus, '重点关注')
   const updated = data.vehicles.find(v => v.id === q.id)!
   assert.equal(updated.specs.body.length, 4837)
@@ -103,4 +103,54 @@ test('月度更新不覆盖原始备份，旧文件补出的月份不覆盖本�
   assert.equal(base.needsSave, true)
   assert.ok(saveData(base.data, base).ok)
   assert.equal(store.get(BACKUP_KEY), 'original')
+})
+
+test('v2 用户一次性获得唐EV、海狮08车型和报价；个人数据保留，删车后不再复活', () => {
+  const previous = structuredClone(seedData())
+  previous.version = 2
+  previous.vehicles = previous.vehicles.filter(v => !['v_tang3ev', 'v_haishi08ev'].includes(v.id))
+  previous.quotes = previous.quotes.filter(q => !['v_tang3ev', 'v_haishi08ev'].includes(q.vehicleId))
+  previous.compareIds = ['v_s07', 'v_q06', 'v_seal06']
+  previous.vehicles.find(v => v.id === 'v_q06')!.focusStatus = '已购买'
+  previous.vehicles.find(v => v.id === 'v_q06')!.notes = '旧用户私人笔记'
+  previous.vehicles.find(v => v.id === 'v_q06')!.manualScores.price = 3.5
+  const store = local(previous)
+  const loaded = loadData()
+  const next = loaded.data
+  assert.equal(next.version, 3)
+  assert.equal(next.vehicles.length, 11)
+  assert.deepEqual(next.compareIds, previous.compareIds)
+  const q06 = next.vehicles.find(v => v.id === 'v_q06')!
+  assert.equal(q06.focusStatus, '已购买')
+  assert.equal(q06.notes, '旧用户私人笔记')
+  assert.equal(q06.manualScores.price, 3.5)
+  for (const [id, model, trim, price, range, sourceId] of [
+    ['v_tang3ev', '第三代唐 EV', '850KM 后驱激光旗舰型', 219900, 850, 'src_tang3_launch'],
+    ['v_haishi08ev', '海狮08 EV', '900KM 后驱尊荣型（5座）', 239900, 900, 'src_haishi08_hangzhou_listing'],
+  ] as const) {
+    const vehicle = next.vehicles.find(v => v.id === id)!
+    assert.equal(vehicle.model, model)
+    assert.equal(vehicle.trim, trim)
+    assert.equal(vehicle.focusStatus, '观察中')
+    assert.equal(vehicle.keyCandidate, false)
+    assert.equal(vehicle.specs.powertrain.cltcRange, range)
+    assert.ok(Object.values(vehicle.manualScores).every(score => score === null))
+    assert.ok(vehicle.sources.some(source => source.id === sourceId))
+    const quote = next.quotes.find(q => q.vehicleId === id)!
+    assert.equal(quote.guidePrice, price)
+    assert.equal(quote.cashDiscount, 0)
+    assert.equal(quote.tradeInSubsidy, 0)
+    assert.equal(quote.includeTradeIn, false)
+  }
+  assert.ok(next.quotes.find(q => q.vehicleId === 'v_haishi08ev')!.conditions.includes('无置换'))
+  assert.ok(next.quotes.find(q => q.vehicleId === 'v_haishi08ev')!.note.includes('1–2 万元'))
+  assert.ok(saveData(next, loaded).ok)
+  assert.ok(store.has(BACKUP_KEY))
+
+  const saved = structuredClone(next)
+  saved.vehicles = saved.vehicles.filter(v => v.id !== 'v_tang3ev')
+  saved.quotes = saved.quotes.filter(q => q.vehicleId !== 'v_tang3ev')
+  local(saved)
+  assert.ok(!loadData().data.vehicles.some(v => v.id === 'v_tang3ev'))
+  assert.ok(loadData().data.vehicles.some(v => v.id === 'v_haishi08ev'))
 })

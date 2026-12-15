@@ -504,14 +504,32 @@ export function parseImport(text: string, local = false): ValidationResult {
 /** 仅迁移原有车型。v1 未记录删除历史，无法确定的个人选择保持原样。 */
 function upgrade(data: AppData): AppData {
   const legacy = data.version < 2
-  if (!legacy && data.seedSalesThrough && data.seedSalesThrough >= SEED_SALES_THROUGH) return data
+  if (data.version >= APP_VERSION && data.seedSalesThrough && data.seedSalesThrough >= SEED_SALES_THROUGH) return data
   const seed = seedData()
+  const vehicles = [...data.vehicles]
+  const quotes = [...data.quotes]
+  // v2 users did not have these vehicle ids. Add them only during the v3 transition;
+  // subsequent user deletion stays deleted, like all other user-managed vehicles.
+  const addedIds = new Set<string>()
+  if (data.version < 3 && data.vehicles.length > 0) {
+    for (const id of ['v_tang3ev', 'v_haishi08ev']) {
+      const template = seed.vehicles.find(vehicle => vehicle.id === id)
+      if (!template || vehicles.some(vehicle => vehicle.id === id)) continue
+      const alreadyManaged = vehicles.some(vehicle =>
+        vehicle.brand === template.brand && vehicle.model === template.model &&
+        vehicle.year === template.year && vehicle.trim === template.trim,
+      )
+      if (alreadyManaged) continue
+      vehicles.push(structuredClone(template))
+      addedIds.add(id)
+    }
+    quotes.push(...seed.quotes.filter(quote => addedIds.has(quote.vehicleId)).map(quote => structuredClone(quote)))
+  }
   const matching = new Map(seed.vehicles.map(v => [v.id, v]))
-  const eligible = new Set<string>()
-  for (const vehicle of data.vehicles) {
+  const eligible = new Set(vehicles.map(vehicle => vehicle.id))
+  for (const vehicle of vehicles) {
     const template = matching.get(vehicle.id)
     if (!template || template.model !== vehicle.model || template.brand !== vehicle.brand) continue
-    eligible.add(vehicle.id)
     if (!legacy || !['v_s07', 'v_q06'].includes(vehicle.id) || template.trim !== vehicle.trim || template.year !== vehicle.year) continue
     for (const key of ['length', 'width', 'height', 'wheelbase'] as const) {
       const path = `body.${key}`
@@ -540,7 +558,14 @@ function upgrade(data: AppData): AppData {
     const through = legacy ? latest.get(row.vehicleId) ?? lastMonth : data.seedSalesThrough
     return through && row.month > through && eligible.has(row.vehicleId) && !keys.has(`${row.vehicleId}|${row.month}`)
   })
-  return { ...data, version: APP_VERSION, seedSalesThrough: SEED_SALES_THROUGH, sales: dedupeSales([...data.sales, ...additions]) }
+  return {
+    ...data,
+    version: APP_VERSION,
+    seedSalesThrough: SEED_SALES_THROUGH,
+    vehicles,
+    quotes,
+    sales: dedupeSales([...data.sales, ...additions]),
+  }
 }
 
 export const BACKUP_KEY = `${STORAGE_KEY}.before-v${APP_VERSION}`
@@ -577,7 +602,7 @@ export function saveData(data: AppData, base: LoadResult): SaveResult {
   if (base.source === 'recovered') return { ok: false, error: base.warning, bytes }
   try {
     if (localStorage.getItem(STORAGE_KEY) !== base.original) return { ok: false, error: CONFLICT_MESSAGE, bytes }
-    if (base.backup && base.original !== null) {
+    if (base.backup && base.original !== null && localStorage.getItem(BACKUP_KEY) === null) {
       try {
         localStorage.setItem(BACKUP_KEY, base.original)
       } catch {

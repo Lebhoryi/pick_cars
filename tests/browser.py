@@ -45,7 +45,13 @@ def check(browser):
     load(page, '', '重点候选对比')
     page.wait_for_function('key => localStorage.getItem(key) !== null', arg=KEY)
     seed = stored(page)
-    assert seed['version'] == 2 and len(seed['vehicles']) == 9
+    assert seed['version'] == 3 and len(seed['vehicles']) == 11
+    added = {v['id']: v for v in seed['vehicles']}
+    assert added['v_tang3ev']['focusStatus'] == added['v_haishi08ev']['focusStatus'] == '观察中'
+    assert added['v_tang3ev']['manualScores']['price'] is None
+    sea_quote = next(q for q in seed['quotes'] if q['vehicleId'] == 'v_haishi08ev')
+    assert sea_quote['cashDiscount'] == sea_quote['tradeInSubsidy'] == 0
+    assert sea_quote['includeTradeIn'] is False
     section = page.locator('section').filter(has_text='重点候选对比').last
     assert all(model in section.inner_text() for model in ['S07', 'Q06', '海狮 06'])
     page.locator('summary').filter(has_text='暂时淘汰 / 已购买').filter(has_text='项').click()
@@ -72,6 +78,8 @@ def check(browser):
         for route, title in [('', '重点候选对比'), ('compare', '车型对比'), ('cost', '用车成本'),
                              ('score', '评分模型'), ('prices', '价格追踪'), ('garage', '车型库'), ('data', '数据管理')]:
             load(page, route, title)
+        load(page, 'prices', '杭州新购 · 无置换估算')
+        assert '12 月无置换现价待询' in page.locator('main').inner_text()
         print('Routes OK', width)
     old = dict(seed, version=1)
     old.pop('seedSalesThrough', None)
@@ -81,7 +89,8 @@ def check(browser):
     raw = json.dumps(old, ensure_ascii=False)
     page.evaluate('([key, text]) => localStorage.setItem(key, text)', [KEY, raw])
     page.reload()
-    page.wait_for_function('key => JSON.parse(localStorage.getItem(key)).version === 2', arg=KEY)
+    page.wait_for_function('key => JSON.parse(localStorage.getItem(key)).version === 3', arg=KEY)
+    load(page, 'data', '数据管理')
     assert next(v for v in stored(page)['vehicles'] if v['id'] == 'v_q06')['specs']['body']['length'] == 4837
     with page.expect_download() as download:
         page.get_by_role('button', name='下载升级前备份').click()
@@ -101,7 +110,7 @@ def check(browser):
     load(page, 'data', '数据管理')
     page.locator('input[type=file]').first.set_input_files({'name':'test.json','mimeType':'application/json','buffer':exported})
     page.get_by_role('button', name='替换全部数据', exact=True).click()
-    page.wait_for_function('key => JSON.parse(localStorage.getItem(key)).vehicles.length === 9', arg=KEY)
+    page.wait_for_function('key => JSON.parse(localStorage.getItem(key)).vehicles.length === 11', arg=KEY)
     assert not errors, errors
     ctx.close()
     print('Migration, downloads, multi-tab, clear/reload and import OK')

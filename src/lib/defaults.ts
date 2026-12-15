@@ -19,7 +19,7 @@ import type {
 import { SCORE_DIMS } from '@/types'
 import { currentMonth } from '@/lib/sales'
 
-export const APP_VERSION = 2
+export const APP_VERSION = 3
 export const STORAGE_KEY = 'carfleet.data.v1'
 export const CORRUPT_KEY_PREFIX = 'carfleet.corrupt.'
 
