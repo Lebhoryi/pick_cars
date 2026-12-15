@@ -14,16 +14,64 @@ import {
 } from 'lucide-react'
 import type { PriceQuote, Vehicle } from '@/types'
 import { useApp } from '@/store/AppStore'
-import { cn, formatDate, formatWan, isNum } from '@/lib/format'
+import { cn, formatDate, formatWan, formatYuan, isNum } from '@/lib/format'
 import { computeBreakdown, discountVsGuide, quotesForVehicle } from '@/lib/price'
 import { priceMovements, vehicleName } from '@/lib/analytics'
 import { TAX_POLICY_URL } from '@/data/seed'
-import { taxPolicyShort } from '@/lib/tax'
+import { calcPurchaseTax, taxPolicyShort } from '@/lib/tax'
 import { Badge, Button, EmptyState, IconButton, PageHeader, SectionTitle } from '@/components/ui/primitives'
 import { Modal } from '@/components/ui/Modal'
 import { QuoteFormModal } from '@/components/price/QuoteFormModal'
 import { PriceTrendChart } from '@/components/charts/Charts'
 import { StatusBadge, VehicleCover, VerificationBadge } from '@/components/vehicle/VehicleVisuals'
+
+// 按查询日保留公开挂牌价，不把门店未确认的条件写入个人报价。
+const hangzhouListings = [
+  { model: '大众 ID. AURA T6', trim: '2026 款 660 Max 激光雷达版', source: '7870/price330100_t183744',
+    dealers: '7 家报 14.99 万，1 家报 15.99 万', listed: 149900, guide: 149900, insurance: 6200 },
+  { model: '比亚迪海狮 06 EV', trim: '2026 款 605 旗舰版', source: '7655/price330100_t181454',
+    dealers: '16 家均报指导价', listed: 168900, guide: 168900, insurance: 6500 },
+  { model: '深蓝 S07', trim: '2026 款 725 智臻 AI 激光版', source: '6971/price330100_t184070',
+    dealers: '5 家报 16.99 万，2 家报 17.59 万', listed: 169900, guide: 175900, insurance: 7000 },
+  { model: '长安启源 Q06', trim: '2027 款 700 智尊型 + Ultra 包', source: '7883/price330100_t183940',
+    dealers: '3 家均报裸车 16.59 万', listed: 165900, guide: 169900, insurance: 6800, pack: 9900, regularPack: 12000 },
+  { model: '领克 08 EM-P', trim: '2027 款 230 超长续航 Ultra', source: '7059/price330100_t184426',
+    dealers: '6 家均报 17.98 万，已排除 17.38 万置换价', listed: 179800, guide: 185800, insurance: 7000 },
+]
+
+function HangzhouPrices() {
+  const checkedAt = '2026-12-15'
+  const landing = (price: number, insurance: number) =>
+    formatWan(price + calcPurchaseTax(price, checkedAt).tax + insurance + 500)
+
+  return (
+    <section className="panel mb-5 p-4 sm:p-5" aria-label="杭州无置换购车参考">
+      <SectionTitle title="杭州新购 · 无置换估算" description={`${formatDate(checkedAt)} 查询 · 40 条门店挂牌记录。低价能否无置换、无贷款成交，需门店确认。`} />
+      <div className="mt-3 divide-y divide-line/60">
+        {hangzhouListings.map(({ model, trim, source, dealers, listed, guide, insurance, pack = 0, regularPack = 0 }) => (
+          <div key={source} className="grid gap-2 py-3 text-xs sm:grid-cols-[minmax(0,1fr)_repeat(3,7.5rem)] sm:items-center">
+            <div>
+              <a className="inline-flex items-center gap-1 font-medium text-mist-100 hover:text-accent" href={`https://db.auto.sohu.com/model_${source}`} target="_blank" rel="noreferrer">
+                {model} <ExternalLink className="size-3" />
+              </a>
+              <div className="mt-1 text-mist-300">{trim}</div>
+              <div className="mt-1 text-[11px] leading-4 text-mist-400">{dealers} · 保险估 {formatYuan(insurance)}</div>
+            </div>
+            <dl className="grid grid-cols-3 gap-1 sm:col-span-3 sm:text-right">
+              <div><dt className="text-mist-400">裸车最低挂牌</dt><dd className="num mt-1">{formatWan(listed)}</dd></div>
+              <div><dt className="text-mist-400">按挂牌估算¹</dt><dd className="num mt-1 text-accent">{landing(listed + pack, insurance)}</dd></div>
+              <div><dt className="text-mist-400">指导价落地</dt><dd className="num mt-1">{landing(guide + regularPack, insurance)}</dd></div>
+            </dl>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1 border-t border-line/60 pt-3 text-[11px] leading-5 text-mist-400">
+        <p>¹ 假设最低挂牌价可直接新购。两列落地均按新能源购置税减半估算，含保险、上牌 500 元，不扣置换、金融或区补。点车型查看搜狐汽车杭州报价。</p>
+        <p>Q06 挂牌不含 Ultra 包。两列落地分别加计<a className="text-accent underline" href="https://chejiahao.m.autohome.com.cn/info/26686318" target="_blank" rel="noreferrer">限时 9,900 元</a>和原价 12,000 元，优惠能否同享待确认。以上估算独立于个人报价与排名。</p>
+      </div>
+    </section>
+  )
+}
 
 export function PricePage() {
   const { data, priceMap, dispatch, toast } = useApp()
@@ -84,7 +132,8 @@ export function PricePage() {
 
   if (data.vehicles.length === 0) {
     return (
-      <div className="flex min-h-[60vh] items-center justify-center">
+      <div>
+        <HangzhouPrices />
         <EmptyState
           icon={CircleDollarSign}
           title="还没有车型可以记录价格"
@@ -153,6 +202,8 @@ export function PricePage() {
           </div>
         ))}
       </section>
+
+      <HangzhouPrices />
 
       <div className="mb-5 grid gap-5 xl:grid-cols-[1.55fr_minmax(0,1fr)]">
         <section className="panel p-4 sm:p-5">
