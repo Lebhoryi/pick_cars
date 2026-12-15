@@ -1,5 +1,6 @@
-import type { AppSettings, PriceQuote, Vehicle, VehiclePriceInfo } from '@/types'
+import type { AppSettings, FilterResult, PriceQuote, ScoreResult, Vehicle, VehiclePriceInfo } from '@/types'
 import { ALL_SPEC_FIELDS } from '@/data/specSchema'
+import { computeCost } from '@/lib/cost'
 import { computeBreakdown, quotesForVehicle } from '@/lib/price'
 import { daysSince, isNum } from '@/lib/format'
 
@@ -46,6 +47,53 @@ export function fullVehicleName(vehicle: Vehicle): string {
  * 「暂时淘汰」的车缺参数无所谓，不占缺口面板的位置。
  */
 const FOCUS_RANK: Record<string, number> = { 重点关注: 0, 观察中: 1, 暂时淘汰: 2, 已购买: 3 }
+
+export function overviewCandidates(
+  vehicles: Vehicle[],
+  filters: Record<string, FilterResult>,
+  scores: Record<string, ScoreResult>,
+) {
+  const active = vehicles.filter((v) => v.focusStatus === '重点关注' || v.focusStatus === '观察中')
+  const archived = vehicles.filter((v) => v.focusStatus === '暂时淘汰' || v.focusStatus === '已购买')
+  // 与评分页一致：保留「待核实」，只排除明确未通过的车型。
+  const eligible = active.filter((v) => filters[v.id]?.status !== 'fail')
+    .sort((a, b) => (scores[b.id]?.total ?? -1) - (scores[a.id]?.total ?? -1))
+  const ranked = eligible.filter((v) => isNum(scores[v.id]?.total))
+  const keyCandidates = eligible.filter((v) => v.keyCandidate)
+  return { active, archived, eligible, ranked, keyCandidates }
+}
+
+export function compareKeyCandidates(
+  keyCandidates: Vehicle[],
+  priceMap: Record<string, VehiclePriceInfo>,
+  settings: AppSettings,
+) {
+  const rows = keyCandidates.slice(0, 3).map((vehicle) => {
+    const info = priceMap[vehicle.id]
+    return {
+      vehicle,
+      landing: info.breakdown.landing,
+      range: vehicle.specs.powertrain.cltcRange,
+      cost: computeCost(vehicle, info, { ...settings.cost, years: 5 }).total,
+    }
+  })
+  const base = rows[0]
+  const diff = (value: number | null, reference: number | null) =>
+    isNum(value) && isNum(reference) ? value - reference : null
+  return rows.map((row) => ({
+    ...row,
+    delta: {
+      landing: diff(row.landing, base.landing),
+      range: diff(row.range, base.range),
+      cost: diff(row.cost, base.cost),
+    },
+  }))
+}
+
+export function staleQuoteDays(info: VehiclePriceInfo, staleDays: number): number | null {
+  const age = daysSince(info.latestDate)
+  return age !== null && age > staleDays ? age : null
+}
 
 export function collectGaps(vehicles: Vehicle[], settings: AppSettings): DataGap[] {
   const gaps: DataGap[] = []
@@ -105,7 +153,21 @@ export function collectGaps(vehicles: Vehicle[], settings: AppSettings): DataGap
     }
   }
   const order = { missing: 0, unverified: 1, price: 2, stale: 3 }
-  return gaps.sort((a, b) => order[a.kind] - order[b.kind]).slice(0, 40)
+  return gaps.sort((a, b) => order[a.kind] - order[b.kind])
+}
+
+export function groupedGaps(vehicles: Vehicle[], settings: AppSettings) {
+  const gaps = collectGaps(vehicles, settings)
+  const byId = new Map<string, DataGap[]>()
+  for (const gap of gaps) {
+    const list = byId.get(gap.vehicleId) ?? []
+    list.push(gap)
+    byId.set(gap.vehicleId, list)
+  }
+  const groups = vehicles.filter((v) => byId.has(v.id))
+    .sort((a, b) => FOCUS_RANK[a.focusStatus] - FOCUS_RANK[b.focusStatus])
+    .map((vehicle) => ({ vehicle, gaps: byId.get(vehicle.id)! }))
+  return { count: gaps.length, groups }
 }
 
 export interface PriceMovement {
@@ -130,8 +192,8 @@ export function priceMovements(
       .slice()
       .reverse()
     for (let i = 1; i < list.length; i += 1) {
-      const prev = computeBreakdown(list[i - 1], settings).landing
-      const next = computeBreakdown(list[i], settings).landing
+      const prev = computeBreakdown(list[i - 1], settings, vehicle.energyType).landing
+      const next = computeBreakdown(list[i], settings, vehicle.energyType).landing
       if (!isNum(prev) || !isNum(next)) continue
       out.push({
         vehicleId: vehicle.id,
@@ -178,12 +240,12 @@ export function dataHealth(vehicles: Vehicle[]): { official: number; media: numb
   return { official, media, unverified, total: official + media + unverified }
 }
 
-export function landingRange(priceMap: Record<string, VehiclePriceInfo>): {
+export function landingRange(priceMap: Record<string, VehiclePriceInfo>, vehicles?: Vehicle[]): {
   min: number | null
   max: number | null
   count: number
 } {
-  const values = Object.values(priceMap)
+  const values = (vehicles ? vehicles.map((v) => priceMap[v.id]) : Object.values(priceMap))
     .map((info) => info.breakdown.landing)
     .filter((v): v is number => isNum(v))
   if (values.length === 0) return { min: null, max: null, count: 0 }

@@ -208,7 +208,7 @@ export function PriceTrendChart({
     const row: Record<string, string | number | null> = { date: formatDate(date) }
     for (const vehicle of vehicles) {
       const quote = dated.filter((q) => q.vehicleId === vehicle.id && q.date <= date).slice(-1)[0]
-      if (quote) row[vehicle.id] = computeBreakdown(quote, settings).landing
+      if (quote) row[vehicle.id] = computeBreakdown(quote, settings, vehicle.energyType).landing
     }
     return row
   })

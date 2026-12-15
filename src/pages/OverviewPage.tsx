@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import {
   ArrowRight,
-  ArrowUpRight,
   CalendarClock,
   CircleDollarSign,
   Columns3,
@@ -14,14 +13,14 @@ import {
   Table2,
   Target,
   TrendingDown,
-  TriangleAlert,
   Trophy,
   Wallet,
 } from 'lucide-react'
 import type { Vehicle } from '@/types'
 import { useApp } from '@/store/AppStore'
-import { cn, formatDate, formatWan, monthsUntil } from '@/lib/format'
-import { collectGaps, dataHealth, landingRange, priceMovements, vehicleName } from '@/lib/analytics'
+import { cn, formatDate, formatNumber, formatWan, monthsUntil } from '@/lib/format'
+import { dataHealth, landingRange, overviewCandidates, priceMovements, staleQuoteDays, vehicleName } from '@/lib/analytics'
+import { GapPanel, KeyComparison } from '@/components/overview/CandidatePanels'
 import { Badge, Button, EmptyState, SectionTitle } from '@/components/ui/primitives'
 import { ConfirmDialog } from '@/components/ui/Modal'
 import { Segmented } from '@/components/ui/Field'
@@ -84,38 +83,25 @@ export function OverviewPage() {
     }
   }, [view])
 
-  const { scores, filters, ranks } = scoresResult
+  const { scores, filters } = scoresResult
   const vehicles = data.vehicles
   const months = monthsUntil(data.settings.targetPurchaseDate)
-  const range = landingRange(priceMap)
-  const gaps = useMemo(() => collectGaps(vehicles, data.settings), [vehicles, data.settings])
-  // 暂时淘汰/已购买的车型缺参数无所谓，默认折叠，只留一行可展开
-  const [showDroppedGaps, setShowDroppedGaps] = useState(false)
-  const activeGaps = gaps.filter((gap) => {
-    const vehicle = vehicles.find((item) => item.id === gap.vehicleId)
-    return vehicle?.focusStatus !== '暂时淘汰' && vehicle?.focusStatus !== '已购买'
-  })
-  const droppedGaps = gaps.filter((gap) => !activeGaps.includes(gap))
-  const visibleGaps = showDroppedGaps ? gaps : activeGaps
-  const movements = useMemo(() => priceMovements(vehicles, data.quotes, data.settings), [vehicles, data.quotes, data.settings])
-  const health = dataHealth(vehicles)
-
-  const sortedByScore = [...vehicles]
-    .filter((v) => scores[v.id]?.total !== null)
-    .sort((a, b) => (scores[b.id]?.total ?? -1) - (scores[a.id]?.total ?? -1))
-  const topOverall = sortedByScore[0] ?? null
-  const keyCandidates = vehicles.filter((v) => v.keyCandidate)
-  const topKey = [...keyCandidates]
-    .filter((v) => scores[v.id]?.total !== null && filters[v.id]?.status !== 'fail')
-    .sort((a, b) => (scores[b.id]?.total ?? -1) - (scores[a.id]?.total ?? -1))[0] ?? null
-  const topAdas = [...vehicles]
+  const { active, archived, eligible, ranked, keyCandidates } = useMemo(
+    () => overviewCandidates(vehicles, filters, scores), [vehicles, filters, scores],
+  )
+  const range = landingRange(priceMap, eligible)
+  const movements = useMemo(() => priceMovements(active, data.quotes, data.settings), [active, data.quotes, data.settings])
+  const health = dataHealth(active)
+  const topOverall = ranked[0] ?? null
+  const topKey = ranked.find((v) => v.keyCandidate)
+  const topAdas = eligible
     .filter((v) => (scores[v.id]?.dims.adas.score ?? null) !== null)
     .sort((a, b) => (scores[b.id]?.dims.adas.score ?? -1) - (scores[a.id]?.dims.adas.score ?? -1))[0] ?? null
-  const topValue = [...vehicles]
+  const topValue = eligible
     .filter((v) => (scores[v.id]?.dims.price.score ?? null) !== null)
     .sort((a, b) => (scores[b.id]?.dims.price.score ?? -1) - (scores[a.id]?.dims.price.score ?? -1))[0] ?? null
 
-  const sortedVehicles = [...vehicles].sort((a, b) => {
+  const sortVehicles = (list: Vehicle[]) => [...list].sort((a, b) => {
     if (sort === 'score') return (scores[b.id]?.total ?? -1) - (scores[a.id]?.total ?? -1)
     if (sort === 'price') return (priceMap[a.id]?.breakdown.landing ?? Infinity) - (priceMap[b.id]?.breakdown.landing ?? Infinity)
     if (sort === 'range') return (b.specs.powertrain.cltcRange ?? -1) - (a.specs.powertrain.cltcRange ?? -1)
@@ -125,9 +111,24 @@ export function OverviewPage() {
   const maxMoney = Math.max(range.max ?? 0, data.settings.budgetMax, 1) * 1.08
   const minMoney = 0
 
-  const latestQuotes = [...data.quotes]
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt))
-    .slice(0, 5)
+  const latestQuotes = active.flatMap((v) => {
+    const info = priceMap[v.id]
+    return info.quote ? [{ vehicle: v, quote: info.quote, info, age: staleQuoteDays(info, data.settings.staleDays) }] : []
+  }).sort((a, b) => b.quote.date.localeCompare(a.quote.date))
+  const editVehicle = (vehicle: Vehicle) => {
+    setEditing(vehicle)
+    setFormOpen(true)
+  }
+  const renderVehicles = (list: Vehicle[]) => view === 'cards' ? (
+    <div className="card-grid">
+      {sortVehicles(list).map((vehicle) => (
+        <VehicleCard key={vehicle.id} vehicle={vehicle} priceInfo={priceMap[vehicle.id]} score={scores[vehicle.id]}
+          filter={filters[vehicle.id]} onEdit={editVehicle} />
+      ))}
+    </div>
+  ) : (
+    <VehicleTable vehicles={sortVehicles(list)} priceMap={priceMap} scores={scores} filters={filters} onEdit={editVehicle} />
+  )
 
   if (vehicles.length === 0) {
     return (
@@ -135,7 +136,7 @@ export function OverviewPage() {
         <EmptyState
           icon={Sparkles}
           title="你的车库还是空的"
-          description="恢复初始的 6 款车型示例，或从零开始录入你正在关注的车型。所有内容都可以随时编辑。"
+          description="恢复初始车型示例，或从零开始录入你正在关注的车型。所有内容都可以随时编辑。"
           action={
             <div className="flex flex-wrap justify-center gap-2">
               <Button variant="primary" onClick={() => dispatch({ type: 'RESET_SEED' })}>
@@ -216,7 +217,7 @@ export function OverviewPage() {
             </div>
             <div className="col-span-2 rounded-xl border border-line/80 bg-ink-900/55 px-4 py-2.5 backdrop-blur">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[10px] text-mist-500">当前价格区间（预计落地）</span>
+                <span className="text-[10px] text-mist-500">入围候选价格区间（预计落地）</span>
                 <span className="num text-[12px] font-medium text-accent">
                   {range.min !== null ? `${formatWan(range.min)} – ${formatWan(range.max)}` : '待录入'}
                 </span>
@@ -230,8 +231,8 @@ export function OverviewPage() {
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
         <KpiCard
           label="关注车型"
-          value={vehicles.length}
-          sub={`${keyCandidates.length} 款重点候选 · ${vehicles.filter((v) => v.focusStatus === '暂时淘汰').length} 款淘汰`}
+          value={active.length}
+          sub={`${eligible.length} 款入围 · 其中 ${keyCandidates.length} 款重点候选`}
           icon={LayoutGrid}
         />
         <KpiCard
@@ -244,7 +245,7 @@ export function OverviewPage() {
         <KpiCard
           label="最低预计落地"
           value={range.min !== null ? formatWan(range.min) : '待核实'}
-          sub={range.count > 0 ? `${range.count}/${vehicles.length} 款已有可计算报价` : '尚无报价记录'}
+          sub={range.count > 0 ? `${range.count}/${eligible.length} 款入围车型有报价` : '暂无可计算的入围报价'}
           icon={CircleDollarSign}
           accent="text-teal-300"
         />
@@ -270,6 +271,9 @@ export function OverviewPage() {
           accent="text-violet-300"
         />
       </section>
+
+      <p className="text-[11px] text-mist-500">入围范围为重点关注和观察中车型，排除硬性筛选未通过的车型。条件待核实的车型暂时保留。</p>
+      <KeyComparison vehicles={keyCandidates} />
 
       {/* TOP PICK */}
       {topKey ? (
@@ -298,7 +302,7 @@ export function OverviewPage() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Badge tone="teal">CLTC {topKey.specs.powertrain.cltcRange ?? '—'} km</Badge>
                   <Badge tone="blue">{topKey.specs.adas.solution || '智驾待核实'}</Badge>
-                  <Badge tone="neutral">排名 {ranks[topKey.id] ?? '—'} / {vehicles.length}</Badge>
+                  <Badge tone="neutral">候选排名 {ranked.indexOf(topKey) + 1} / {ranked.length}</Badge>
                   {priceMap[topKey.id]?.breakdown.landing ? (
                     <Badge tone="lime">预计落地 {formatWan(priceMap[topKey.id].breakdown.landing)}</Badge>
                   ) : null}
@@ -315,7 +319,7 @@ export function OverviewPage() {
                   打开车型详情
                 </Button>
                 <Button variant="secondary" size="sm" icon={Columns3} onClick={() => navigate('/compare')}>
-                  与其余候选对比
+                  打开我的对比清单
                 </Button>
               </div>
             </div>
@@ -326,11 +330,11 @@ export function OverviewPage() {
       {/* CHARTS */}
       <div className="grid gap-5 xl:grid-cols-[1.55fr_minmax(0,1fr)]">
         <ChartFrame
-          title="综合评分排序"
+          title="入围候选综合评分"
           description="默认使用手动评分；权重与评分在「评分模型」中调整。点击柱条查看车型详情。"
           action={<Badge tone="neutral">{data.scoring.mode === 'manual' ? '手动评分' : '自动评分'}</Badge>}
         >
-          <ScoreBarChart vehicles={vehicles} scores={scores} onSelect={(id) => navigate(`/garage/${id}`)} />
+          <ScoreBarChart vehicles={ranked} scores={scores} onSelect={(id) => navigate(`/garage/${id}`)} />
         </ChartFrame>
 
         <ChartFrame
@@ -351,10 +355,11 @@ export function OverviewPage() {
         <ChartFrame
           title="预算 vs 预计落地"
           description={`预算区间 ${formatWan(data.settings.budgetMin)}–${formatWan(data.settings.budgetMax)}；条形为预计落地价，竖线为官方指导价。`}
-          action={<Badge tone="amber">保守口径 · 未计置换</Badge>}
+          action={<Badge tone="amber">按最新报价估算</Badge>}
         >
           <div className="space-y-3.5">
-            {sortedByScore.map((vehicle) => {
+            {eligible.length === 0 && <p className="text-xs text-mist-400">暂无入围候选</p>}
+            {eligible.map((vehicle) => {
               const info = priceMap[vehicle.id]
               const landing = info?.breakdown.landing ?? null
               const guide = info?.quote?.guidePrice ?? null
@@ -415,58 +420,12 @@ export function OverviewPage() {
               <span className="inline-flex items-center gap-1.5">
                 <span className="h-3 w-px bg-mist-300/70" /> 指导价
               </span>
-              <span className="ml-auto">仅显示评分前 6 款</span>
+              <span className="ml-auto">入围 {eligible.length} 款</span>
             </div>
           </div>
         </ChartFrame>
 
-        <section className="panel p-4 sm:p-5">
-          <SectionTitle
-            title="待核实与数据缺口"
-            description="只看还在候选里的车。暂时淘汰/已购买的车型缺参数不影响决策，默认折叠。"
-            action={<Badge tone="amber">{activeGaps.length} 项</Badge>}
-          />
-          <div className="mt-4 space-y-2">
-            {visibleGaps.slice(0, 8).map((gap, index) => (
-              <Link
-                key={`${gap.vehicleId}-${gap.path}-${index}`}
-                to={`/garage/${gap.vehicleId}`}
-                className="flex items-center gap-3 rounded-lg border border-line/60 bg-white/[0.012] px-3 py-2 transition hover:border-amber-300/30 hover:bg-amber-300/[0.03]"
-              >
-                <TriangleAlert className="size-3.5 shrink-0 text-amber-300/80" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] text-mist-300">
-                    {gap.vehicleName} · {gap.label}
-                  </div>
-                  <div className="truncate text-[9.5px] text-mist-500">{gap.detail}</div>
-                </div>
-                <ArrowUpRight className="size-3.5 shrink-0 text-mist-600" />
-              </Link>
-            ))}
-            {activeGaps.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-line-strong px-3 py-6 text-center text-[11px] text-mist-500">
-                候选车型的关键参数都有来源标注，很好。
-              </div>
-            ) : null}
-            {droppedGaps.length > 0 ? (
-              <button
-                type="button"
-                onClick={() => setShowDroppedGaps((value) => !value)}
-                className="w-full rounded-lg border border-dashed border-line/70 px-3 py-2 text-[10.5px] text-mist-500 transition hover:border-line-strong hover:text-mist-300"
-              >
-                {showDroppedGaps ? '收起' : '展开'}已淘汰车型的 {droppedGaps.length} 项缺口（可忽略）
-              </button>
-            ) : null}
-          </div>
-          <div className="mt-4 flex items-center justify-between border-t border-line/60 pt-3 text-[10px] text-mist-500">
-            <span>
-              官方 {health.official} · 媒体/实测 {health.media} · 待核实 {health.unverified}
-            </span>
-            <Link to="/data" className="text-mist-400 transition hover:text-accent">
-              数据管理 →
-            </Link>
-          </div>
-        </section>
+        <GapPanel active={active} archived={archived} health={health} />
       </div>
 
       <ChartFrame
@@ -475,7 +434,7 @@ export function OverviewPage() {
         action={<Badge tone="teal">统一零售口径</Badge>}
       >
         <SalesMonthlyChart
-          vehicles={vehicles}
+          vehicles={active}
           salesMap={salesMap}
           onSelect={(id) => navigate(`/garage/${id}?tab=sales`)}
         />
@@ -487,7 +446,7 @@ export function OverviewPage() {
         action={<Badge tone="neutral">累计</Badge>}
       >
         <SalesBarChart
-          vehicles={vehicles}
+          vehicles={active}
           salesMap={salesMap}
           onSelect={(id) => navigate(`/garage/${id}?tab=sales`)}
         />
@@ -497,7 +456,7 @@ export function OverviewPage() {
       <section>
         <SectionTitle
           title="关注车型"
-          description="卡片视图用于快速浏览，表格视图用于横向扫描价格与评分。"
+          description="先看重点关注和观察中的车型，未通过硬性筛选的车型仍可在此查看。"
           action={
             <div className="flex items-center gap-2">
               <select
@@ -523,44 +482,31 @@ export function OverviewPage() {
             </div>
           }
         />
-        <div className="mt-4">
-          {view === 'cards' ? (
-            <div className="card-grid">
-              {sortedVehicles.map((vehicle) => (
-                <VehicleCard
-                  key={vehicle.id}
-                  vehicle={vehicle}
-                  priceInfo={priceMap[vehicle.id]}
-                  score={scores[vehicle.id]}
-                  filter={filters[vehicle.id]}
-                  onEdit={(v) => {
-                    setEditing(v)
-                    setFormOpen(true)
-                  }}
-                />
-              ))}
-            </div>
-          ) : (
-            <VehicleTable
-              vehicles={sortedVehicles}
-              priceMap={priceMap}
-              scores={scores}
-              filters={filters}
-              onEdit={(v) => {
-                setEditing(v)
-                setFormOpen(true)
-              }}
-            />
+        <div className="mt-4 space-y-4">
+          {(['重点关注', '观察中'] as const).map((status) => {
+            const group = active.filter((vehicle) => vehicle.focusStatus === status)
+            return group.length > 0 && (
+              <div key={status}>
+                <h3 className="mb-2 text-xs font-medium text-mist-400">{status} · {group.length} 款</h3>
+                {renderVehicles(group)}
+              </div>
+            )
+          })}
+          {archived.length > 0 && (
+            <details className="rounded-xl border border-line p-3">
+              <summary className="cursor-pointer text-xs text-mist-400">暂时淘汰 / 已购买 · {archived.length} 款</summary>
+              <div className="mt-3">{renderVehicles(archived)}</div>
+            </details>
           )}
         </div>
       </section>
 
       {/* PRICE FEED */}
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
         <section className="panel p-4 sm:p-5">
           <SectionTitle
-            title="最近报价"
-            description="价格记录按日期归档；同一车型可保存多个时间点。"
+            title="候选最新报价"
+            description={`每款车只展示最新一条，超过 ${data.settings.staleDays} 天提醒复核。`}
             action={
               <Link to="/prices" className="text-[10.5px] text-mist-400 transition hover:text-accent">
                 全部报价 →
@@ -568,22 +514,21 @@ export function OverviewPage() {
             }
           />
           <div className="mt-4 space-y-2">
-            {latestQuotes.map((quote) => {
-              const vehicle = vehicles.find((v) => v.id === quote.vehicleId)
-              const landing = priceMap[quote.vehicleId]?.breakdown.landing
-              if (!vehicle) return null
+            {latestQuotes.map(({ vehicle, quote, info, age }) => {
+              const landing = info.breakdown.landing
               return (
                 <Link
                   key={quote.id}
                   to={`/prices?vehicle=${quote.vehicleId}`}
                   className="flex items-center gap-3 rounded-lg border border-line/60 bg-white/[0.012] px-3 py-2.5 transition hover:border-accent/25"
                 >
-                  <span className="num w-12 shrink-0 text-[10px] text-mist-500">{formatDate(quote.date)}</span>
+                  <span className="num shrink-0 text-[10px] text-mist-500">{formatDate(quote.date)}</span>
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[11.5px] text-mist-300">
                       {vehicleName(vehicle)} <span className="text-mist-500">· {quote.label}</span>
                     </div>
                     <div className="text-[9.5px] text-mist-500">{quote.sourceLabel || quote.conditions || '未填写来源说明'}</div>
+                    {age !== null && <div className="text-[11px] text-amber-300">报价过期 · 距今 {age} 天，请复核</div>}
                   </div>
                   <div className="shrink-0 text-right">
                     <div className="num text-[12px] font-medium text-mist-100">{formatWan(landing)}</div>
@@ -603,7 +548,7 @@ export function OverviewPage() {
         <section className="panel p-4 sm:p-5">
           <SectionTitle
             title="价格变动"
-            description="同车型多次报价之间，按相同口径计算落地价变化。"
+            description="对比同款车相邻两次报价，按相同口径估算落地价涨跌。"
             action={<Badge tone="neutral">{movements.length} 次</Badge>}
           />
           <div className="mt-4 space-y-2">
@@ -615,9 +560,8 @@ export function OverviewPage() {
                     {formatDate(movement.fromDate)} → {formatDate(movement.toDate)}
                   </div>
                 </div>
-                <div className={cn('num text-[12px] font-medium', movement.delta > 0 ? 'text-danger' : 'text-positive')}>
-                  {movement.delta > 0 ? '+' : ''}
-                  {(movement.delta / 10000).toFixed(2)} 万
+                <div className={cn('num text-[12px] font-medium', movement.delta < 0 ? 'rounded-md bg-positive/10 px-2 py-1 text-positive' : movement.delta > 0 ? 'text-danger' : 'text-mist-500')}>
+                  {movement.delta === 0 ? '持平' : `${movement.delta < 0 ? '降价' : '涨价'} ${formatNumber(Math.abs(movement.delta), '元')}`}
                 </div>
               </div>
             ))}

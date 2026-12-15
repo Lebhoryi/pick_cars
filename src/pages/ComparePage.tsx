@@ -6,6 +6,7 @@ import { useApp } from '@/store/AppStore'
 import { cn, formatWan } from '@/lib/format'
 import { computeBreakdown } from '@/lib/price'
 import { computeCost } from '@/lib/cost'
+import { chargeWindow, defaultFactors, estimateRange } from '@/lib/range'
 import { SPEC_GROUPS, formatSpecValue } from '@/data/specSchema'
 import { formatUnits, monthLabel } from '@/lib/sales'
 import { truncate } from '@/lib/format'
@@ -77,11 +78,12 @@ export function ComparePage() {
   const reviews = data.reviews
   const [sort, setSort] = useState<SortKey>('manual')
   const [hideSame, setHideSame] = useState(false)
+  const [factors, setFactors] = useState(defaultFactors)
 
   const vehicles = data.vehicles
-  const selected = data.compareIds
+  const selected = useMemo(() => data.compareIds
     .map((id) => vehicles.find((vehicle) => vehicle.id === id))
-    .filter((vehicle): vehicle is Vehicle => Boolean(vehicle))
+    .filter((vehicle): vehicle is Vehicle => Boolean(vehicle)), [data.compareIds, vehicles])
 
   const ordered = useMemo(() => {
     const list = [...selected]
@@ -94,8 +96,8 @@ export function ComparePage() {
   }, [selected, sort, priceMap, scoresResult.scores])
 
   const rows = useMemo(
-    () => buildRows(ordered, priceMap, scoresResult.scores, data.settings, salesMap, reviews),
-    [ordered, priceMap, scoresResult.scores, data.settings, salesMap, reviews],
+    () => buildRows(ordered, priceMap, scoresResult.scores, data.settings, salesMap, reviews, factors),
+    [ordered, priceMap, scoresResult.scores, data.settings, salesMap, reviews, factors],
   )
   const visibleRows = useMemo(
     () => (hideSame ? rows.filter((row) => new Set(row.values.map((value) => value.display)).size > 1) : rows),
@@ -240,7 +242,7 @@ export function ComparePage() {
         <EmptyState
           icon={Columns3}
           title="再选一款就能开始对比"
-          description="勾选 2–6 款车型后，这里会出现按 15 个维度分组的对比表。也可以直接在车型库的卡片上点击对比图标。"
+          description={`勾选 2–6 款车型后，这里会出现按 ${GROUPS.length} 个维度分组的对比表。也可以直接在车型库的卡片上点击对比图标。`}
           action={
             <Button variant="primary" onClick={selectKeyCandidates}>
               选择重点候选
@@ -249,6 +251,20 @@ export function ComparePage() {
         />
       ) : (
         <>
+          <section className="panel mb-4 p-4 sm:p-5">
+            <SectionTitle title="续航与补能估算" description="按 CLTC 乘以各场景比例，调整后更新下表。比例仅供本次试算，实测续航单列。"
+              action={<button className="text-xs text-accent" onClick={() => setFactors(defaultFactors)}>重置比例</button>} />
+            <div className="mt-3 grid gap-4 sm:grid-cols-3">
+              {Object.entries(factors).map(([scene, ratio]) => (
+                <label key={scene} className="text-xs text-mist-300">
+                  <span className="flex justify-between">{scene}<span className="num text-accent">{ratio}%</span></span>
+                  <input type="range" aria-label={`${scene}续航比例`} min={10} max={100} value={ratio} className="mt-2 w-full accent-accent"
+                    onChange={event => setFactors({ ...factors, [scene]: Number(event.target.value) })} />
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-[11px] leading-5 text-mist-400">10%–80% 按标称电量的 70% 估算，公共电价 {data.settings.cost.publicPrice} 元/kWh，充电损耗 {Math.round(data.settings.cost.chargeLossRatio * 100)}%。不同区间的快充时间不换算。<Link to="/cost" className="text-accent">调整电价与损耗 →</Link></p>
+          </section>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-1.5 text-[11px] text-mist-500">
@@ -472,6 +488,7 @@ function buildRows(
   settings: ReturnType<typeof useApp>['data']['settings'],
   salesMap: ReturnType<typeof useApp>['salesMap'],
   reviews: ReviewRecord[],
+  factors: typeof defaultFactors,
 ): CompareRow[] {
   const rows: CompareRow[] = []
 
@@ -531,7 +548,8 @@ function buildRows(
 
   const quote = (vehicle: Vehicle) => priceMap[vehicle.id]?.quote ?? null
   const breakdown = (vehicle: Vehicle) => priceMap[vehicle.id]?.breakdown ?? computeBreakdown(null, settings)
-  const cost = (vehicle: Vehicle) => computeCost(vehicle, priceMap[vehicle.id], settings.cost)
+  const costs = new Map(vehicles.map(v => [v.id, computeCost(v, priceMap[v.id], settings.cost)]))
+  const cost = (vehicle: Vehicle) => costs.get(vehicle.id)!
 
   add('购车价格及落地成本', '官方指导价', vehicles.map((v) => quote(v)?.guidePrice ?? null), 'lower', 'money')
   add('购车价格及落地成本', '当前官方价', vehicles.map((v) => quote(v)?.officialPrice ?? null), 'lower', 'money')
@@ -556,6 +574,9 @@ function buildRows(
   )
 
   spec('续航能力', 'powertrain.cltcRange', 'higher')
+  for (const [scene, ratio] of Object.entries(factors)) {
+    add('续航能力', `${scene}估算 · ${ratio}%`, vehicles.map(v => estimateRange(v.specs.powertrain.cltcRange, ratio)), 'higher', 'number', value => `${value} km`)
+  }
   spec('续航能力', 'powertrain.batteryKwh', 'higher')
   spec('续航能力', 'powertrain.consumption', 'lower')
   spec('续航能力', 'powertrain.realRangeSummer', 'higher')
@@ -575,7 +596,10 @@ function buildRows(
 
   spec('充电速度', 'powertrain.highVoltage')
   spec('充电速度', 'powertrain.peakChargeKw', 'higher')
-  spec('充电速度', 'powertrain.fastChargeTimeMin', 'lower')
+  const sessions = vehicles.map(v => chargeWindow(v, settings.cost))
+  add('充电速度', '10%–80% 时间', sessions.map(s => s.minutes), 'lower', 'number', value => `${value} 分钟`)
+  add('充电速度', '10%–80% 估算电费', sessions.map(s => s.cost), 'none', 'money', value => `¥${Number(value).toFixed(2)}`)
+  spec('充电速度', 'powertrain.fastChargeTimeMin')
   spec('充电速度', 'powertrain.fastChargeSoc')
   spec('充电速度', 'powertrain.thermalMgmt')
   spec('充电速度', 'powertrain.batteryPreheat', 'yes')
@@ -662,7 +686,7 @@ function buildRows(
   spec('安全配置', 'safety.note')
 
   spec('能耗与长期使用成本', 'powertrain.consumption', 'lower')
-  add('能耗与长期使用成本', '年均能源费用', vehicles.map((v) => Math.round(cost(v).energyPerYear)), 'lower', 'money')
+  add('能耗与长期使用成本', '年均能源费用', vehicles.map((v) => cost(v).energyPerYear), 'lower', 'money')
   add('能耗与长期使用成本', `${settings.cost.years} 年总持有成本`, vehicles.map((v) => cost(v).total), 'lower', 'money', undefined, '含购车、能源、保险、保养、机会成本并扣除残值')
   add('能耗与长期使用成本', '年均综合成本', vehicles.map((v) => cost(v).perYear), 'lower', 'money', undefined, '总持有成本 ÷ 持有年限')
   add('能耗与长期使用成本', '每公里综合成本', vehicles.map((v) => { const perKm = cost(v).perKm; return perKm === null ? null : Math.round(perKm * 100) / 100 }), 'lower', 'number', (value) => `¥${value} /km`)
@@ -756,16 +780,15 @@ function buildRows(
   spec('保值率及未来二手车风险', 'basic.residualRate', 'higher')
   add(
     '保值率及未来二手车风险',
-    '预计 5 年残值',
+    '预计 5 年残值（当前情景）',
     vehicles.map((v) => {
-      const landing = breakdown(v).landing
-      const rate = v.specs.basic.residualRate
-      return landing && rate !== null ? Math.round(landing * (rate / 100)) : null
+      if (breakdown(v).landing === null) return null
+      return settings.cost.years === 5 ? cost(v).residualValue : computeCost(v, priceMap[v.id], { ...settings.cost, years: 5 }).residualValue
     }),
     'higher',
     'money',
     undefined,
-    '按个人估算残值率计算，不是二手车平台报价',
+    '按用车成本页所选情景估算，缺少车型残值率时采用全局假设',
   )
   add(
     '保值率及未来二手车风险',

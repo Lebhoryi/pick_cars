@@ -697,7 +697,7 @@ export function VehicleDetailPage() {
                   </div>
                 ) : (
                   quotes.map((item) => {
-                    const itemBreakdown = computeBreakdown(item, data.settings)
+                    const itemBreakdown = computeBreakdown(item, data.settings, vehicle.energyType)
                     return (
                       <div key={item.id} className="rounded-xl border border-line/70 bg-white/[0.012] p-3.5">
                         <div className="flex flex-wrap items-start justify-between gap-3">

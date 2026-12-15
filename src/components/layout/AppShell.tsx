@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
   Calculator,
@@ -242,7 +242,9 @@ export function AppShell() {
         </header>
 
         <main className="mx-auto max-w-[1480px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
-          <Outlet />
+          <Suspense fallback={<p role="status" className="py-8 text-sm text-mist-400">正在加载…</p>}>
+            <Outlet />
+          </Suspense>
         </main>
 
         <footer className="mx-auto max-w-[1480px] px-4 pb-8 text-[10px] text-mist-600 sm:px-6 lg:px-8">

@@ -16,7 +16,10 @@ import type { AppData } from '@/types'
 import { useApp } from '@/store/AppStore'
 import { cn, formatDate } from '@/lib/format'
 import { formatBytes } from '@/lib/image'
+import { STORAGE_KEY } from '@/lib/defaults'
 import {
+  BACKUP_KEY,
+  readStoredText,
   mergeData,
   parseImport,
   serializeData,
@@ -38,6 +41,8 @@ export function DataPage() {
   const [confirm, setConfirm] = useState<'reset' | 'clear' | null>(null)
 
   const usage = storageUsage()
+  const backup = readStoredText(BACKUP_KEY)
+  const original = saveStatus.state === 'error' ? readStoredText(STORAGE_KEY) : null
   const sourceCount = data.vehicles.reduce((sum, vehicle) => sum + vehicle.sources.length, 0)
   const officialCount = data.vehicles.reduce(
     (sum, vehicle) => sum + Object.values(vehicle.provenance).filter((p) => p.status === '官方').length,
@@ -93,7 +98,7 @@ export function DataPage() {
 
   const applyImport = (mode: 'replace' | 'merge') => {
     if (!pending?.ok || !pending.data) return
-    const next: AppData = mode === 'replace' ? pending.data : mergeData(data, pending.data)
+    const next: AppData = mode === 'replace' ? pending.data : mergeData(data, pending.data, pending.addedSales)
     dispatch({ type: 'REPLACE_ALL', data: next })
     setImportOpen(false)
     setPending(null)
@@ -165,6 +170,16 @@ export function DataPage() {
             action={<Download className="size-4 text-mist-500" />}
           />
           <div className="mt-4 space-y-3">
+            {backup !== null && (
+              <Button variant="secondary" icon={Download} onClick={() => downloadText('carfleet-before-upgrade.json', backup, 'application/json')}>
+                下载升级前备份（{formatBytes(new Blob([backup]).size)}）
+              </Button>
+            )}
+            {original !== null && (
+              <Button variant="secondary" icon={Download} onClick={() => downloadText('carfleet-original.json', original, 'application/json')}>
+                下载浏览器中保存的原始数据
+              </Button>
+            )}
             <button
               type="button"
               onClick={exportJson}
@@ -211,7 +226,7 @@ export function DataPage() {
                 />
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-2 text-[9.5px] text-mist-500">
-                <span>最近保存：{saveStatus.at ? new Date(saveStatus.at).toLocaleString('zh-CN') : '尚未保存'}</span>
+                <span>本次打开后保存：{saveStatus.at ? new Date(saveStatus.at).toLocaleString('zh-CN') : '暂无'}</span>
                 <span>·</span>
                 <span>{saveStatus.error ?? '浏览器关闭后仍保留'}</span>
               </div>
@@ -318,14 +333,14 @@ export function DataPage() {
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-line/70 bg-white/[0.012] p-3.5">
             <div className="text-[11.5px] font-medium text-mist-200">恢复初始示例数据</div>
-            <p className="mt-1 text-[10px] leading-4 text-mist-500">用 6 款初始车型、报价、手动评分与默认设置覆盖当前全部数据。</p>
+            <p className="mt-1 text-[10px] leading-4 text-mist-500">用示例车型、报价、手动评分与默认设置覆盖当前全部数据。</p>
             <Button className="mt-3" size="sm" variant="secondary" icon={RotateCcw} onClick={() => setConfirm('reset')}>
               恢复示例数据
             </Button>
           </div>
           <div className="rounded-xl border border-danger/20 bg-danger/[0.03] p-3.5">
             <div className="text-[11.5px] font-medium text-rose-200">清空车型与报价</div>
-            <p className="mt-1 text-[10px] leading-4 text-mist-500">删除所有车型、报价、对比选择与排名快照，保留预算、成本与评分权重设置。</p>
+            <p className="mt-1 text-[10px] leading-4 text-mist-500">删除所有车型、报价、销量、车评、对比选择与排名快照，保留预算、成本与评分权重设置。</p>
             <Button className="mt-3" size="sm" variant="danger" icon={Trash2} onClick={() => setConfirm('clear')}>
               清空数据
             </Button>
@@ -440,7 +455,7 @@ export function DataPage() {
       <ConfirmDialog
         open={confirm === 'clear'}
         title="清空车型与报价？"
-        description="将删除所有车型、报价、对比选择与排名快照。预算、成本假设与评分权重会保留。此操作无法撤销。"
+          description="将删除所有车型、报价、销量、车评、对比选择与排名快照。保留预算、成本假设、评分权重及独立升级备份。此操作无法撤销。"
         confirmLabel="确认清空"
         onCancel={() => setConfirm(null)}
         onConfirm={() => {

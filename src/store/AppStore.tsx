@@ -22,7 +22,8 @@ import type {
   Vehicle,
 } from '@/types'
 import { seedData } from '@/data/seed'
-import { loadData, saveData } from '@/lib/storage'
+import { CONFLICT_MESSAGE, loadData, saveData } from '@/lib/storage'
+import { STORAGE_KEY } from '@/lib/defaults'
 import { buildPriceMap } from '@/lib/price'
 import { buildSalesMap } from '@/lib/sales'
 import { computeAllScores } from '@/lib/score'
@@ -176,16 +177,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const initial = useMemo(() => loadData(), [])
   const [data, dispatch] = useReducer(reducer, initial.data)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [saveStatus, setSaveStatus] = useState<AppContextValue['saveStatus']>({
-    state: 'saved',
+  const [saveStatus, setSaveStatus] = useState<AppContextValue['saveStatus']>(() => ({
+    state: initial.warning ? 'error' : 'saved',
     at: null,
-    error: null,
-    bytes: 0,
-  })
+    error: initial.warning ?? null,
+    bytes: new Blob([initial.original ?? '']).size,
+  }))
   const toastTimers = useRef<number[]>([])
-  const saveTimer = useRef<number | null>(null)
   const latestData = useRef(data)
-  latestData.current = data
+  const base = useRef(initial)
+  const saved = useRef(initial.needsSave ? null : data)
   const warned = useRef(false)
 
   const toast = useCallback((message: string, tone: ToastTone = 'success') => {
@@ -211,8 +212,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, [initial.warning, toast])
 
   const persist = useCallback(() => {
-    const result = saveData(latestData.current)
+    if (saved.current === latestData.current) return
+    const result = saveData(latestData.current, base.current)
     if (result.ok) {
+      saved.current = latestData.current
+      base.current = { ...base.current, original: result.text, backup: false, needsSave: false }
       setSaveStatus({ state: 'saved', at: new Date().toISOString(), error: null, bytes: result.bytes })
     } else {
       setSaveStatus({ state: 'error', at: null, error: result.error ?? '保存失败', bytes: result.bytes })
@@ -226,35 +230,52 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [toast])
 
-  useEffect(() => {
-    setSaveStatus((s) => ({ ...s, state: 'saving' }))
-    if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    saveTimer.current = window.setTimeout(persist, 320)
-    return () => {
-      if (saveTimer.current) window.clearTimeout(saveTimer.current)
-    }
-  }, [data, persist])
+  const requestSave = useCallback(() => {
+    if (saved.current === latestData.current) return
+    if (!navigator.locks) return persist()
+    void navigator.locks.request(STORAGE_KEY, persist).catch(() => {
+      setSaveStatus(s => ({ ...s, state: 'error', error: '无法获得浏览器写锁，请先导出本页 JSON。' }))
+    })
+  }, [persist])
 
   useEffect(() => {
-    const flush = () => persist()
+    latestData.current = data
+    if (saved.current === data) return
+    setSaveStatus((s) => ({ ...s, state: 'saving' }))
+    requestSave()
+  }, [data, requestSave])
+
+  useEffect(() => {
+    const flush = (event: BeforeUnloadEvent) => {
+      if (saved.current === latestData.current) return
+      requestSave()
+      if (saved.current !== latestData.current) event.preventDefault()
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (event.storageArea !== localStorage || (event.key !== STORAGE_KEY && event.key !== null)) return
+      if (localStorage.getItem(STORAGE_KEY) === base.current.original) return
+      setSaveStatus(s => ({ ...s, state: 'error', error: CONFLICT_MESSAGE }))
+    }
     const onVisibility = () => {
-      if (document.visibilityState === 'hidden') persist()
+      if (document.visibilityState === 'hidden') requestSave()
     }
     window.addEventListener('beforeunload', flush)
+    window.addEventListener('storage', onStorage)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
       window.removeEventListener('beforeunload', flush)
+      window.removeEventListener('storage', onStorage)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [persist])
+  }, [requestSave])
 
   const priceMap = useMemo(
     () => buildPriceMap(data.vehicles, data.quotes, data.settings),
     [data.vehicles, data.quotes, data.settings],
   )
   const scoresResult = useMemo(
-    () => computeAllScores(data.vehicles, data.quotes, data.settings, data.scoring),
-    [data.vehicles, data.quotes, data.settings, data.scoring],
+    () => computeAllScores(data.vehicles, data.quotes, data.settings, data.scoring, priceMap),
+    [data.vehicles, data.quotes, data.settings, data.scoring, priceMap],
   )
   const salesMap = useMemo(() => buildSalesMap(data.vehicles, data.sales), [data.vehicles, data.sales])
 
@@ -265,6 +286,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   return (
     <AppContext.Provider value={value}>
+      {saveStatus.state === 'error' && (
+        <div role="alert" className="sticky top-0 z-[90] bg-rose-950 px-4 py-2 text-center text-xs text-rose-100">
+          {saveStatus.error} <a href="#/data" className="underline">打开数据管理</a>
+        </div>
+      )}
       {children}
       <div className="pointer-events-none fixed bottom-5 right-5 z-[100] flex w-[min(360px,calc(100vw-2.5rem))] flex-col gap-2">
         {toasts.map((item) => {

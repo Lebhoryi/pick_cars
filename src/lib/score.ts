@@ -11,6 +11,7 @@ import type {
 import { SCORE_DIMS, SCORE_DIM_IDS } from '@/types'
 import { clamp, isNum } from '@/lib/format'
 import { buildPriceMap } from '@/lib/price'
+import { chargeMinutes } from '@/lib/range'
 
 export interface AutoCriterion {
   label: string
@@ -264,8 +265,9 @@ function autoRange(vehicle: Vehicle): AutoDimResult {
   } else {
     criteria.push({ label: '百公里电耗', available: false, met: false, detail: '未填写' })
   }
-  if (p.fastChargeTimeMin !== null) {
-    const delta = p.fastChargeTimeMin <= 12 ? 1.2 : p.fastChargeTimeMin <= 18 ? 0.8 : p.fastChargeTimeMin <= 25 ? 0.4 : 0
+  const minutes = chargeMinutes(vehicle)
+  if (minutes !== null) {
+    const delta = minutes <= 12 ? 1.2 : minutes <= 18 ? 0.8 : minutes <= 25 ? 0.4 : 0
     score += delta
     criteria.push({
       label: '快充速度',
@@ -274,7 +276,7 @@ function autoRange(vehicle: Vehicle): AutoDimResult {
       detail: `${p.fastChargeTimeMin} min ${p.fastChargeSoc || ''} → +${delta.toFixed(1)}`,
     })
   } else {
-    criteria.push({ label: '快充速度', available: false, met: false, detail: '未填写' })
+    criteria.push({ label: '快充速度', available: false, met: false, detail: '缺少 10%–80% 同区间时间' })
   }
   const highVoltage = /800V/.test(p.highVoltage)
   if (p.highVoltage && p.highVoltage !== '待核实') {
@@ -425,8 +427,8 @@ export function computeAutoScores(
   vehicles: Vehicle[],
   quotes: PriceQuote[],
   settings: AppSettings,
+  priceMap = buildPriceMap(vehicles, quotes, settings),
 ): AutoScoreMap {
-  const priceMap = buildPriceMap(vehicles, quotes, settings)
   const map: AutoScoreMap = {}
   for (const vehicle of vehicles) {
     const info = priceMap[vehicle.id]
@@ -551,14 +553,14 @@ export function computeAllScores(
   quotes: PriceQuote[],
   settings: AppSettings,
   scoring: ScoringState,
+  priceMap = buildPriceMap(vehicles, quotes, settings),
 ): {
   scores: Record<string, ScoreResult>
   filters: Record<string, FilterResult>
   auto: AutoScoreMap
   ranks: Record<string, number>
 } {
-  const auto = computeAutoScores(vehicles, quotes, settings)
-  const priceMap = buildPriceMap(vehicles, quotes, settings)
+  const auto = computeAutoScores(vehicles, quotes, settings, priceMap)
   const scores: Record<string, ScoreResult> = {}
   const filters: Record<string, FilterResult> = {}
   for (const vehicle of vehicles) {

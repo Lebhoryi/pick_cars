@@ -1,15 +1,17 @@
+import { lazy } from 'react'
 import { Route, Routes } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
-import { OverviewPage } from '@/pages/OverviewPage'
-import { GaragePage } from '@/pages/GaragePage'
-import { VehicleDetailPage } from '@/pages/VehicleDetailPage'
-import { ComparePage } from '@/pages/ComparePage'
-import { ScorePage } from '@/pages/ScorePage'
-import { PricePage } from '@/pages/PricePage'
-import { CostPage } from '@/pages/CostPage'
-import { DataPage } from '@/pages/DataPage'
-import { SettingsPage } from '@/pages/SettingsPage'
-import { NotFoundPage } from '@/pages/NotFoundPage'
+
+const OverviewPage = lazy(() => import('@/pages/OverviewPage').then(m => ({ default: m.OverviewPage })))
+const GaragePage = lazy(() => import('@/pages/GaragePage').then(m => ({ default: m.GaragePage })))
+const VehicleDetailPage = lazy(() => import('@/pages/VehicleDetailPage').then(m => ({ default: m.VehicleDetailPage })))
+const ComparePage = lazy(() => import('@/pages/ComparePage').then(m => ({ default: m.ComparePage })))
+const ScorePage = lazy(() => import('@/pages/ScorePage').then(m => ({ default: m.ScorePage })))
+const PricePage = lazy(() => import('@/pages/PricePage').then(m => ({ default: m.PricePage })))
+const CostPage = lazy(() => import('@/pages/CostPage').then(m => ({ default: m.CostPage })))
+const DataPage = lazy(() => import('@/pages/DataPage').then(m => ({ default: m.DataPage })))
+const SettingsPage = lazy(() => import('@/pages/SettingsPage').then(m => ({ default: m.SettingsPage })))
+const NotFoundPage = lazy(() => import('@/pages/NotFoundPage').then(m => ({ default: m.NotFoundPage })))
 
 export default function App() {
   return (

@@ -12,7 +12,9 @@ export function latestQuote(quotes: PriceQuote[], vehicleId: string): PriceQuote
   return quotesForVehicle(quotes, vehicleId)[0] ?? null
 }
 
-export function computeBreakdown(quote: PriceQuote | null, settings: AppSettings): PriceBreakdown {
+export function computeBreakdown(quote: PriceQuote | null, settings: AppSettings, energy?: Vehicle['energyType']): PriceBreakdown {
+  const policy = settings.taxPolicy === 'auto' && (energy === '燃油' || energy === '轻混' || energy === '待确认')
+    ? 'full' : settings.taxPolicy
   const insurance = quote?.insurance ?? settings.defaultInsurance
   const plateFee = quote?.plateFee ?? settings.defaultPlateFee
   const otherFee = quote?.otherFee ?? 0
@@ -37,10 +39,10 @@ export function computeBreakdown(quote: PriceQuote | null, settings: AppSettings
     ? {
         tax: quote.taxOverride,
         reduction: 0,
-        policy: calcPurchaseTax(taxableBase, settings.targetPurchaseDate, settings.taxPolicy).policy,
+        policy: calcPurchaseTax(taxableBase, settings.targetPurchaseDate, policy).policy,
         note: '购置税为手动覆盖值，请确认与购车时政策一致。',
       }
-    : calcPurchaseTax(taxableBase, settings.targetPurchaseDate, settings.taxPolicy)
+    : calcPurchaseTax(taxableBase, settings.targetPurchaseDate, policy)
 
   const landing =
     netCar === null
@@ -80,7 +82,7 @@ export function vehiclePriceInfo(
   const quote = vehicleQuotes[0] ?? null
   return {
     quote,
-    breakdown: computeBreakdown(quote, settings),
+    breakdown: computeBreakdown(quote, settings, vehicle.energyType),
     quoteCount: vehicleQuotes.length,
     latestDate: quote?.date ?? null,
   }

@@ -14,6 +14,7 @@ import type {
   Verification,
 } from '@/types'
 import {
+  APP_VERSION,
   blankAdas,
   blankBasic,
   blankBody,
@@ -1998,9 +1999,12 @@ const reviews: ReviewRecord[] = [
   ),
 ]
 
+export const SEED_SALES_THROUGH = sales.reduce((max, row) => row.month > max ? row.month : max, '')
+
 export function seedData(): AppData {
   return {
-    version: 1,
+    version: APP_VERSION,
+    seedSalesThrough: SEED_SALES_THROUGH,
     vehicles,
     quotes,
     sales,

@@ -19,7 +19,7 @@ import type {
 import { SCORE_DIMS } from '@/types'
 import { currentMonth } from '@/lib/sales'
 
-export const APP_VERSION = 1
+export const APP_VERSION = 2
 export const STORAGE_KEY = 'carfleet.data.v1'
 export const CORRUPT_KEY_PREFIX = 'carfleet.corrupt.'
 
@@ -293,6 +293,10 @@ export const defaultCostAssumptions: CostAssumptions = {
   years: 5,
   annualKm: 15000,
   homeChargeRatio: 0.7,
+  chargeLossRatio: 0.1,
+  hybridElectricRatio: 0.7,
+  fuelPrice: 8,
+  fuelConsumption: 6,
   homePrice: 0.5,
   publicPrice: 1.2,
   defaultConsumption: 15,
@@ -301,6 +305,9 @@ export const defaultCostAssumptions: CostAssumptions = {
   tiresAnnual: 1200,
   repairAnnual: 1000,
   residualRate: 45,
+  residualDown: 10,
+  residualUp: 10,
+  residualScenario: 'neutral',
   opportunityRate: 3,
 }
 

@@ -338,7 +338,7 @@ export function PricePage() {
                 </div>
               ) : (
                 focusQuotes.map((quote) => {
-                  const breakdown = computeBreakdown(quote, data.settings)
+                  const breakdown = computeBreakdown(quote, data.settings, focusVehicle?.energyType)
                   return (
                     <div key={quote.id} className="rounded-xl border border-line/70 bg-white/[0.012] p-3.5">
                       <div className="flex flex-wrap items-start justify-between gap-2">

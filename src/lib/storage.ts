@@ -24,7 +24,6 @@ import {
 import {
   ACCENTS,
   APP_VERSION,
-  CORRUPT_KEY_PREFIX,
   STORAGE_KEY,
   blankQuote,
   blankSpecs,
@@ -35,9 +34,9 @@ import {
   uid,
 } from '@/lib/defaults'
 import { ALL_SPEC_FIELDS } from '@/data/specSchema'
-import { seedData } from '@/data/seed'
+import { seedData, SEED_SALES_THROUGH } from '@/data/seed'
 import { clamp, isNum, toNumberOrNull } from '@/lib/format'
-import { monthIndex, normalizeMonth } from '@/lib/sales'
+import { normalizeMonth } from '@/lib/sales'
 
 type Rec = Record<string, unknown>
 
@@ -338,7 +337,14 @@ function normalizeSettings(value: unknown): AppSettings {
       keyOnly: hard.keyOnly === true,
     },
     cost: {
-      years: clamp(numOrNull(cost.years) ?? d.cost.years, 1, 15),
+      years: Math.round(clamp(numOrNull(cost.years) ?? d.cost.years, 1, 15)),
+      chargeLossRatio: clamp(numOrNull(cost.chargeLossRatio) ?? d.cost.chargeLossRatio, 0, 0.5),
+      hybridElectricRatio: clamp(numOrNull(cost.hybridElectricRatio) ?? d.cost.hybridElectricRatio, 0, 1),
+      fuelPrice: clamp(numOrNull(cost.fuelPrice) ?? d.cost.fuelPrice, 0, 30),
+      fuelConsumption: clamp(numOrNull(cost.fuelConsumption) ?? d.cost.fuelConsumption, 0, 50),
+      residualDown: clamp(numOrNull(cost.residualDown) ?? d.cost.residualDown, 0, 100),
+      residualUp: clamp(numOrNull(cost.residualUp) ?? d.cost.residualUp, 0, 100),
+      residualScenario: oneOf(cost.residualScenario, ['pessimistic', 'neutral', 'optimistic'] as const, 'neutral'),
       annualKm: clamp(numOrNull(cost.annualKm) ?? d.cost.annualKm, 1000, 60000),
       homeChargeRatio: clamp(numOrNull(cost.homeChargeRatio) ?? d.cost.homeChargeRatio, 0, 1),
       homePrice: clamp(numOrNull(cost.homePrice) ?? d.cost.homePrice, 0, 5),
@@ -399,6 +405,9 @@ function normalizeScoring(value: unknown, vehicleIds: Set<string>): ScoringState
 }
 
 export interface ValidationResult {
+  upgraded?: boolean
+  migrated?: boolean
+  addedSales?: Set<SalesRecord>
   ok: boolean
   data?: AppData
   errors: string[]
@@ -409,6 +418,8 @@ export function validateAndNormalize(raw: unknown): ValidationResult {
   const errors: string[] = []
   const warnings: string[] = []
   if (!isRecord(raw)) return { ok: false, errors: ['文件根节点必须是 JSON 对象。'], warnings }
+  const version = numOrNull(raw.version) ?? 1
+  if (version > APP_VERSION) return { ok: false, errors: ['数据来自更高版本，请升级应用后重试。'], warnings }
 
   const rawVehicles = raw.vehicles
   if (!Array.isArray(rawVehicles)) return { ok: false, errors: ['缺少 vehicles 数组。'], warnings }
@@ -451,274 +462,134 @@ export function validateAndNormalize(raw: unknown): ValidationResult {
     errors: [],
     warnings,
     data: {
-      version: numOrNull(raw.version) ?? APP_VERSION,
+      version,
+      seedSalesThrough: normalizeMonth(str(raw.seedSalesThrough)) ?? undefined,
       vehicles,
       quotes,
       sales,
       reviews,
       settings,
       scoring,
-      compareIds,
+      compareIds: [...new Set(compareIds)].slice(0, 6),
     },
   }
 }
 
-export function parseImport(text: string): ValidationResult {
+export function parseImport(text: string, local = false): ValidationResult {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
     return { ok: false, errors: ['文件不是合法 JSON，请检查是否选择了本应用导出的 .json 文件。'], warnings: [] }
   }
-  return validateAndNormalize(raw)
-}
-
-/**
- * 老数据没有封面图时，用示例数据里的官方图补齐（只补图片字段，不动用户数据）。
- * 换了封面或删过封面的车型不处理，避免覆盖用户自己的选择。
- */
-function fillSeedCovers(data: AppData): AppData {
-  const seedCovers = new Map(
-    seedData()
-      .vehicles.filter((vehicle) => vehicle.coverImage)
-      .map((vehicle) => [
-        vehicle.id,
-        { coverImage: vehicle.coverImage, coverWide: vehicle.coverWide, imageCredit: vehicle.imageCredit },
-      ]),
-  )
-  let changed = false
-  const vehicles = data.vehicles.map((vehicle) => {
-    if (vehicle.coverImage) return vehicle
-    const cover = seedCovers.get(vehicle.id)
-    if (!cover) return vehicle
-    changed = true
-    return { ...vehicle, coverImage: cover.coverImage, coverWide: cover.coverWide, imageCredit: cover.imageCredit }
-  })
-  return changed ? { ...data, vehicles } : data
-}
-
-/**
- * 老数据里 Q06 的手动分还是初始占位值（8.3/8.6/7.9/8.9/8.8/8.4/7.5）时，
- * 一次性换成新口径（后排/续航/智驾上调）；用户自己改过的分数一律不动。
- */
-const LEGACY_Q06_SCORES: Record<string, number> = {
-  price: 8.3,
-  adas: 8.6,
-  chassis: 7.9,
-  range: 8.9,
-  space: 8.8,
-  cockpit: 8.4,
-  brand: 7.5,
-}
-
-function migrateSeedScores(data: AppData): AppData {
-  const seed = seedData()
-  let changed = false
-  const vehicles = data.vehicles.map((vehicle) => {
-    if (vehicle.id !== 'v_q06') return vehicle
-    const untouched = Object.entries(LEGACY_Q06_SCORES).every(
-      ([dim, value]) => vehicle.manualScores[dim as keyof typeof vehicle.manualScores] === value,
-    )
-    if (!untouched) return vehicle
-    const next = seed.vehicles.find((item) => item.id === 'v_q06')
-    if (!next) return vehicle
-    changed = true
-    return { ...vehicle, manualScores: { ...next.manualScores } }
-  })
-  return changed ? { ...data, vehicles } : data
-}
-
-/**
- * 销量口径迁移（2026-11-10）：老数据里是盖世/太平洋/官方战报混口径，
- * 且缺 10 月。若检测到「旧来源标签」，整体换成 seed 里的 Autolink 零售数据。
- * 用户自己录过（来源不是旧的那几个）就一律不动。
- */
-const LEGACY_SALES_SOURCES = ['盖世汽车', '太平洋汽车', '深蓝官方', '比亚迪官方', '长安启源官方', '极狐官方', '大众官方', '零跑官方', '名爵官方']
-
-function migrateSalesToAutolink(data: AppData): AppData {
-  const seed = seedData()
-  const seedVehicleIds = new Set(seed.sales.map((sale) => sale.vehicleId))
-
-  // 情况一：本地一条销量都没有 → 直接灌 seed
-  if (data.sales.length === 0) {
-    return seed.sales.length > 0 ? { ...data, sales: [...seed.sales] } : data
-  }
-
-  // 情况二：存在旧来源（盖世/太平洋/官方战报）→ 整体替换
-  const isLegacy = data.sales.some(
-    (sale) =>
-      seedVehicleIds.has(sale.vehicleId) &&
-      LEGACY_SALES_SOURCES.some((label) => sale.sourceLabel.includes(label)),
-  )
-  // 情况三：本地有销量，但某些 seed 车型一条都没有（新加的车型）→ 补齐
-  const localVehicleIds = new Set(data.sales.map((sale) => sale.vehicleId))
-  const missingVehicles = [...seedVehicleIds].filter((id) => !localVehicleIds.has(id))
-
-  if (!isLegacy && missingVehicles.length === 0) return data
-
-  // 保留用户自己加过的（车型不在 seed 里的）记录
-  const userAdded = data.sales.filter((sale) => !seedVehicleIds.has(sale.vehicleId))
-  const base = isLegacy ? [] : data.sales.filter((sale) => seedVehicleIds.has(sale.vehicleId))
-  const filled = isLegacy ? [...seed.sales] : [...base, ...seed.sales.filter((sale) => missingVehicles.includes(sale.vehicleId))]
-  return { ...data, sales: [...filled, ...userAdded] }
-}
-
-/**
- * 关注状态对齐 seed（2026-12-10）：
- * 用户 2026-12-10 明确「极狐 T7、MG07、零跑 C10/C11 优先级放到最低」，
- * seed 里已改为「暂时淘汰」。老数据若仍是旧值（观察中/重点关注），覆盖成 seed 值；
- * 用户自己改成「已购买」的一律不动。
- */
-const DEMOTED_SEED_VEHICLES = new Set(['v_t7', 'v_mg07', 'v_c10', 'v_c11'])
-
-function syncSeedFocusStatus(data: AppData): AppData {
-  const seed = seedData()
-  const target = new Map(
-    seed.vehicles.filter((vehicle) => DEMOTED_SEED_VEHICLES.has(vehicle.id)).map((vehicle) => [vehicle.id, vehicle.focusStatus]),
-  )
-  let changed = false
-  const vehicles = data.vehicles.map((vehicle) => {
-    const next = target.get(vehicle.id)
-    if (!next || vehicle.focusStatus === next || vehicle.focusStatus === '已购买') return vehicle
-    changed = true
-    return { ...vehicle, focusStatus: next }
-  })
-  return changed ? { ...data, vehicles } : data
-}
-
-/**
- * 销量月份前推（2026-12-10）：seed 补了新月份（如 2026-11），本地已有数据不会自动带上。
- * 只对 seed 车型补「比本地最新月份更新」且本地没有记录的月份：
- * - 不覆盖已有记录（用户改过的数字保留）
- * - 不回填历史缺月（避免把用户删掉的旧数据复活）
- */
-function syncSeedSalesMonths(data: AppData): AppData {
-  const seed = seedData()
-  const seedVehicleIds = new Set(seed.sales.map((sale) => sale.vehicleId))
-  const localLatest = new Map<string, string>()
-  for (const record of data.sales) {
-    if (!seedVehicleIds.has(record.vehicleId)) continue
-    const current = localLatest.get(record.vehicleId)
-    if (!current || monthIndex(record.month) > monthIndex(current)) {
-      localLatest.set(record.vehicleId, record.month)
+  const parsed = validateAndNormalize(raw)
+  if (!parsed.data || !isRecord(raw)) return parsed
+  if (local) {
+    const lost = (['vehicles', 'quotes', 'sales', 'reviews'] as const).some(key => {
+      const rows = raw[key]
+      return rows !== undefined && (!Array.isArray(rows) || rows.length !== parsed.data![key].length)
+    })
+    const invalid = ['settings', 'scoring'].some(key => raw[key] !== undefined && !isRecord(raw[key]))
+    if (lost || invalid || (raw.compareIds !== undefined && !Array.isArray(raw.compareIds))) {
+      return { ok: false, errors: ['本地数据有损坏或重复的记录，请下载原文后检查。'], warnings: parsed.warnings }
     }
   }
-  const existing = new Set(data.sales.map((record) => `${record.vehicleId}|${record.month}`))
-  const additions = seed.sales.filter((record) => {
-    if (existing.has(`${record.vehicleId}|${record.month}`)) return false
-    const latest = localLatest.get(record.vehicleId)
-    return latest ? monthIndex(record.month) > monthIndex(latest) : true
-  })
-  if (additions.length === 0) return data
-  return { ...data, sales: [...data.sales, ...additions] }
+  const migrated = parsed.data.version < APP_VERSION
+  const previousSales = new Set(parsed.data.sales)
+  const data = upgrade(parsed.data)
+  const addedSales = new Set(data.sales.filter(row => !previousSales.has(row)))
+  return { ...parsed, data, upgraded: data !== parsed.data, migrated, addedSales }
 }
 
-/**
- * 车型库与 seed 对齐（2026-11-10）：
- * - 删掉 seed 里已移除的车型（如银河 TT），连带清掉它的报价/销量/车评/对比选择
- * - 补上 seed 新增的车型（如领克 08 EM-P）
- * 用户自己新建的车型（id 不在 seed 也不在「已移除名单」里）一律保留。
- */
-const REMOVED_SEED_VEHICLE_IDS = new Set(['v_tt'])
-
-function syncSeedVehicles(data: AppData): AppData {
+/** 仅迁移原有车型。v1 未记录删除历史，无法确定的个人选择保持原样。 */
+function upgrade(data: AppData): AppData {
+  const legacy = data.version < 2
+  if (!legacy && data.seedSalesThrough && data.seedSalesThrough >= SEED_SALES_THROUGH) return data
   const seed = seedData()
-  const seedIds = new Set(seed.vehicles.map((vehicle) => vehicle.id))
-  const localIds = new Set(data.vehicles.map((vehicle) => vehicle.id))
-
-  const removed = data.vehicles.filter((vehicle) => REMOVED_SEED_VEHICLE_IDS.has(vehicle.id))
-  const missing = seed.vehicles.filter((vehicle) => !localIds.has(vehicle.id))
-  if (removed.length === 0 && missing.length === 0) return data
-
-  const removedIds = new Set(removed.map((vehicle) => vehicle.id))
-  const vehicles = [...data.vehicles.filter((vehicle) => !removedIds.has(vehicle.id)), ...missing]
-
-  // 新补的车型要带上 seed 里的报价与销量
-  const newIds = new Set(missing.map((vehicle) => vehicle.id))
-  const quotes = [...data.quotes.filter((quote) => !removedIds.has(quote.vehicleId)), ...seed.quotes.filter((quote) => newIds.has(quote.vehicleId))]
-  const sales = [...data.sales.filter((sale) => !removedIds.has(sale.vehicleId)), ...seed.sales.filter((sale) => newIds.has(sale.vehicleId))]
-  const reviews = [
-    ...data.reviews.filter((review) => !removedIds.has(review.vehicleId)),
-    ...seed.reviews.filter((review) => newIds.has(review.vehicleId)),
-  ]
-
-  return {
-    ...data,
-    vehicles,
-    quotes,
-    sales,
-    reviews,
-    compareIds: data.compareIds.filter((id) => !removedIds.has(id)),
-    scoring: {
-      ...data.scoring,
-      snapshots: data.scoring.snapshots
-        .map((snapshot) => ({
-          ...snapshot,
-          entries: snapshot.entries.filter(
-            (row) => !removedIds.has(row.vehicleId) && (seedIds.has(row.vehicleId) || localIds.has(row.vehicleId)),
-          ),
-        }))
-        .filter((snapshot) => snapshot.entries.length > 0),
-    },
+  const matching = new Map(seed.vehicles.map(v => [v.id, v]))
+  const eligible = new Set<string>()
+  for (const vehicle of data.vehicles) {
+    const template = matching.get(vehicle.id)
+    if (!template || template.model !== vehicle.model || template.brand !== vehicle.brand) continue
+    eligible.add(vehicle.id)
+    if (!legacy || !['v_s07', 'v_q06'].includes(vehicle.id) || template.trim !== vehicle.trim || template.year !== vehicle.year) continue
+    for (const key of ['length', 'width', 'height', 'wheelbase'] as const) {
+      const path = `body.${key}`
+      const current = vehicle.specs.body
+      const value = template.specs.body[key]
+      const proof = template.provenance[path]
+      if (current[key] != null || vehicle.provenance[path] || !proof || proof.status === '待核实' || value == null) continue
+      const source = template.sources.find(s => s.id === proof.sourceId)
+      if (!source) continue
+      const existing = vehicle.sources.find(s => s.id === source.id)
+      if (existing && existing.url !== source.url) continue
+      if (!existing) vehicle.sources.push({ ...source })
+      current[key] = value
+      vehicle.provenance[path] = { ...proof }
+    }
   }
+  // 从未同步过的旧库只从各车已有月份向前追加，空列表视为主动清空。
+  const latest = new Map<string, string>()
+  const keys = new Set<string>()
+  for (const row of data.sales) {
+    keys.add(`${row.vehicleId}|${row.month}`)
+    if ((latest.get(row.vehicleId) ?? '') < row.month) latest.set(row.vehicleId, row.month)
+  }
+  const lastMonth = [...latest.values()].sort().at(-1)
+  const additions = seed.sales.filter(row => {
+    const through = legacy ? latest.get(row.vehicleId) ?? lastMonth : data.seedSalesThrough
+    return through && row.month > through && eligible.has(row.vehicleId) && !keys.has(`${row.vehicleId}|${row.month}`)
+  })
+  return { ...data, version: APP_VERSION, seedSalesThrough: SEED_SALES_THROUGH, sales: dedupeSales([...data.sales, ...additions]) }
 }
 
+export const BACKUP_KEY = `${STORAGE_KEY}.before-v${APP_VERSION}`
+export const CONFLICT_MESSAGE = '其他标签页已更新数据，本页暂停保存。请先导出本页 JSON，再刷新读取最新数据。'
 export interface LoadResult {
   data: AppData
   source: 'storage' | 'seed' | 'recovered'
+  original: string | null
+  needsSave: boolean
+  backup: boolean
   warning?: string
 }
 
 export function loadData(): LoadResult {
-  if (typeof localStorage === 'undefined') {
-    return { data: seedData(), source: 'seed' }
-  }
-  let text: string | null = null
+  let original: string | null = null
   try {
-    text = localStorage.getItem(STORAGE_KEY)
-  } catch {
-    return { data: seedData(), source: 'seed', warning: '浏览器禁用了本地存储，本次修改无法自动保存。' }
-  }
-  if (!text) return { data: seedData(), source: 'seed' }
-
-  try {
-    const parsed = parseImport(text)
-    if (!parsed.ok || !parsed.data) {
-      try {
-        localStorage.setItem(`${CORRUPT_KEY_PREFIX}${Date.now()}`, text.slice(0, 200000))
-      } catch {
-        // 备份失败不阻塞启动
-      }
-      return {
-        data: seedData(),
-        source: 'recovered',
-        warning: `本地数据校验失败，已加载初始数据。原数据已尝试备份。${parsed.errors[0] ?? ''}`,
-      }
-    }
-    return {
-      data: syncSeedFocusStatus(syncSeedSalesMonths(syncSeedVehicles(migrateSalesToAutolink(migrateSeedScores(fillSeedCovers(parsed.data)))))),
-      source: 'storage',
-    }
-  } catch {
-    return { data: seedData(), source: 'recovered', warning: '读取本地数据失败，已加载初始数据。' }
+    original = localStorage.getItem(STORAGE_KEY)
+    if (original === null) return { data: seedData(), source: 'seed', original, needsSave: true, backup: false }
+    const parsed = parseImport(original, true)
+    if (!parsed.ok || !parsed.data) throw new Error(parsed.errors[0])
+    return { data: parsed.data, source: 'storage', original, needsSave: !!parsed.upgraded, backup: !!parsed.migrated }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : '读取失败'
+    return { data: seedData(), source: 'recovered', original, needsSave: false, backup: false,
+      warning: `本地数据无法读取，当前仅展示示例，暂停写入以保护原件。${reason}` }
   }
 }
 
-export function saveData(data: AppData): { ok: boolean; error?: string; bytes: number } {
+type SaveResult = { ok: true; bytes: number; text: string } | { ok: false; bytes: number; error?: string }
+
+export function saveData(data: AppData, base: LoadResult): SaveResult {
   const text = JSON.stringify(data)
   const bytes = new Blob([text]).size
-  if (typeof localStorage === 'undefined') return { ok: false, error: '当前环境不支持 LocalStorage', bytes }
+  if (base.source === 'recovered') return { ok: false, error: base.warning, bytes }
   try {
-    localStorage.setItem(STORAGE_KEY, text)
-    return { ok: true, bytes }
-  } catch (error) {
-    return {
-      ok: false,
-      error: error instanceof Error && error.name === 'QuotaExceededError'
-        ? '本地存储空间不足，请压缩封面图或清理旧数据后重试。'
-        : '写入本地存储失败。',
-      bytes,
+    if (localStorage.getItem(STORAGE_KEY) !== base.original) return { ok: false, error: CONFLICT_MESSAGE, bytes }
+    if (base.backup && base.original !== null) {
+      try {
+        localStorage.setItem(BACKUP_KEY, base.original)
+      } catch {
+        return { ok: false, bytes, error: '升级前备份失败，原数据未改动。请导出 JSON 并释放浏览器存储空间。' }
+      }
     }
+    if (localStorage.getItem(STORAGE_KEY) !== base.original) return { ok: false, error: CONFLICT_MESSAGE, bytes }
+    localStorage.setItem(STORAGE_KEY, text)
+    return { ok: true, bytes, text }
+  } catch (error) {
+    return { ok: false, bytes, error: error instanceof Error && error.name === 'QuotaExceededError'
+      ? '本地存储空间不足，请压缩封面图或清理旧数据后重试。' : '写入本地存储失败。' }
   }
 }
 
@@ -737,7 +608,7 @@ export function serializeData(data: AppData): string {
   )
 }
 
-export function mergeData(current: AppData, incoming: AppData): AppData {
+export function mergeData(current: AppData, incoming: AppData, addedSales?: Set<SalesRecord>): AppData {
   const byId = new Map(current.vehicles.map((v) => [v.id, v]))
   for (const vehicle of incoming.vehicles) byId.set(vehicle.id, vehicle)
   const vehicles = Array.from(byId.values())
@@ -748,7 +619,9 @@ export function mergeData(current: AppData, incoming: AppData): AppData {
     current.sales.filter((s) => validIds.has(s.vehicleId)).map((s) => [`${s.vehicleId}|${s.month}`, s]),
   )
   for (const record of incoming.sales) {
-    if (validIds.has(record.vehicleId)) salesByKey.set(`${record.vehicleId}|${record.month}`, record)
+    const key = `${record.vehicleId}|${record.month}`
+    if (addedSales?.has(record) && salesByKey.has(key)) continue
+    if (validIds.has(record.vehicleId)) salesByKey.set(key, record)
   }
   const reviewById = new Map(
     current.reviews.filter((r) => validIds.has(r.vehicleId)).map((r) => [r.id, r]),
@@ -756,27 +629,28 @@ export function mergeData(current: AppData, incoming: AppData): AppData {
   for (const review of incoming.reviews) if (validIds.has(review.vehicleId)) reviewById.set(review.id, review)
   return {
     version: APP_VERSION,
+    seedSalesThrough: SEED_SALES_THROUGH,
     vehicles,
     quotes: Array.from(quoteById.values()),
     sales: dedupeSales(Array.from(salesByKey.values())),
     reviews: Array.from(reviewById.values()),
     settings: incoming.settings,
     scoring: incoming.scoring,
-    compareIds: Array.from(new Set([...current.compareIds, ...incoming.compareIds])).filter((id) => validIds.has(id)),
+    compareIds: Array.from(new Set([...current.compareIds, ...incoming.compareIds])).filter((id) => validIds.has(id)).slice(0, 6),
   }
 }
 
-export function clearStorage(): void {
+export function readStoredText(key: string): string | null {
   try {
-    localStorage.removeItem(STORAGE_KEY)
+    return localStorage.getItem(key)
   } catch {
-    // ignore
+    return null
   }
 }
 
 export function storageUsage(): number {
   try {
-    return new Blob([localStorage.getItem(STORAGE_KEY) ?? '']).size
+    return new Blob([localStorage.getItem(STORAGE_KEY) ?? '', localStorage.getItem(BACKUP_KEY) ?? '']).size
   } catch {
     return 0
   }

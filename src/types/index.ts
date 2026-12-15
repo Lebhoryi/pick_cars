@@ -374,6 +374,13 @@ export interface CostAssumptions {
   years: number
   annualKm: number
   homeChargeRatio: number
+  /** 电网侧充电损耗比例，0–0.5 */
+  chargeLossRatio: number
+  /** 插混、增程以纯电行驶的里程比例，0–1 */
+  hybridElectricRatio: number
+  fuelPrice: number
+  /** 燃油行驶时的油耗，L/100km */
+  fuelConsumption: number
   homePrice: number
   publicPrice: number
   defaultConsumption: number
@@ -382,6 +389,10 @@ export interface CostAssumptions {
   tiresAnnual: number
   repairAnnual: number
   residualRate: number
+  /** 相对中性 5 年残值率的偏移，单位为百分点 */
+  residualDown: number
+  residualUp: number
+  residualScenario: 'pessimistic' | 'neutral' | 'optimistic'
   opportunityRate: number
 }
 
@@ -422,6 +433,8 @@ export interface ScoringState {
 
 export interface AppData {
   version: number
+  /** 已同步的示例销量月份（YYYY-MM） */
+  seedSalesThrough?: string
   vehicles: Vehicle[]
   quotes: PriceQuote[]
   sales: SalesRecord[]
@@ -489,8 +502,14 @@ export interface FilterResult {
 
 export interface CostResult {
   purchase: number | null
-  energyPerYear: number
-  energyTotal: number
+  electricPerYear: number | null
+  fuelPerYear: number | null
+  energyPerYear: number | null
+  energyTotal: number | null
+  /** 持有期末残值率，单位为百分比 */
+  residualRate: number
+  /** 落地价变化 1 元对应的持有成本变化 */
+  landingFactor: number
   insuranceTotal: number
   maintenanceTotal: number
   tiresTotal: number

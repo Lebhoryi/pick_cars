@@ -71,7 +71,9 @@ export function ScorePage() {
   const passCount = data.vehicles.filter((v) => filters[v.id].status === 'pass').length
   const failCount = data.vehicles.filter((v) => filters[v.id].status === 'fail').length
   const unknownCount = data.vehicles.filter((v) => filters[v.id].status === 'unknown').length
-  const topPass = ordered.find((vehicle) => filters[vehicle.id].status !== 'fail') ?? ordered[0] ?? null
+  const topScored = ordered.find(v => scores[v.id].total !== null)
+  const topPass = ordered.find(v => filters[v.id].status === 'pass' && scores[v.id].total !== null &&
+    (v.focusStatus === '重点关注' || v.focusStatus === '观察中'))
   const avgCoverage =
     data.vehicles.length > 0
       ? data.vehicles.reduce((sum, v) => sum + (scores[v.id]?.coverage ?? 0), 0) / data.vehicles.length
@@ -260,17 +262,17 @@ export function ScorePage() {
               <div className="flex items-center justify-between">
                 <span className="text-mist-500">综合第一</span>
                 <span className="text-right text-mist-200">
-                  {ordered[0] ? `${vehicleName(ordered[0])} · ${scores[ordered[0].id]?.total?.toFixed(2)}` : '—'}
+                  {topScored ? `${vehicleName(topScored)} · ${scores[topScored.id].total?.toFixed(2)}` : '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-mist-500">符合硬性条件第一</span>
+                <span className="text-mist-500">通过硬筛的候选第一</span>
                 <span className="text-right text-mist-200">
                   {topPass ? `${vehicleName(topPass)} · ${scores[topPass.id]?.total?.toFixed(2)}` : '—'}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-mist-500">平均数据覆盖度</span>
+                <span className="text-mist-500">平均评分权重覆盖率</span>
                 <span className="num text-mist-200">{(avgCoverage * 100).toFixed(0)}%</span>
               </div>
               <div className="flex items-center justify-between">
@@ -323,7 +325,7 @@ export function ScorePage() {
                     <th className="table-head w-10 text-center">#</th>
                     <th className="table-head text-left">车型</th>
                     <th className="table-head text-right">综合</th>
-                    <th className="table-head text-right">覆盖</th>
+                    <th className="table-head text-right">权重覆盖</th>
                     {SCORE_DIMS.map((dim) => (
                       <th key={dim.id} className="table-head text-center" title={dim.label}>
                         {dim.short}
@@ -415,6 +417,7 @@ export function ScorePage() {
                         {isOpen ? (
                           <tr key={`${vehicle.id}-detail`}>
                             <td colSpan={14} className="border-b border-line/50 bg-ink-900/50 px-4 py-4 sm:px-5">
+                              <p className="mb-3 text-[11px] text-mist-300">手动评分覆盖 {Math.round(score.coverage * 100)}% 的权重。自动参考分来自已录参数，仅供核对，不参与排名。</p>
                               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                                 {SCORE_DIMS.map((dim) => {
                                   const item = score.dims[dim.id]
@@ -440,8 +443,9 @@ export function ScorePage() {
                                         </span>
                                       </div>
                                       {item.basis ? <p className="mt-2 text-[9.5px] leading-4 text-mist-500">{item.basis}</p> : null}
-                                      {data.scoring.mode === 'auto' && autoDim ? (
+                                      {autoDim ? (
                                         <div className="mt-2 space-y-1">
+                                          <div className="text-[10px] text-sky-300">自动参考分 {autoDim.score?.toFixed(1) ?? '信息不足'}</div>
                                           {autoDim.criteria.slice(0, 6).map((criterion) => (
                                             <div key={criterion.label} className="flex items-start gap-1.5 text-[9px] leading-4">
                                               {!criterion.available ? (

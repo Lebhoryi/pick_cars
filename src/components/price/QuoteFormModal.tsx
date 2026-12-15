@@ -3,7 +3,7 @@ import { Calculator, Save, Trash2 } from 'lucide-react'
 import type { PriceQuote } from '@/types'
 import { VERIFICATION_LEVELS } from '@/types'
 import { blankQuote, todayISO } from '@/lib/defaults'
-import { computeBreakdown, computeBreakdown as breakdownFor } from '@/lib/price'
+import { computeBreakdown } from '@/lib/price'
 import { formatWan } from '@/lib/format'
 import { taxPolicyShort } from '@/lib/tax'
 import { useApp } from '@/store/AppStore'
@@ -61,8 +61,8 @@ export function QuoteFormModal({
     setConfirmDelete(false)
   }, [open, quote, vehicleId, data.quotes, data.settings.defaultInsurance, data.settings.defaultPlateFee])
 
-  const preview = useMemo(() => computeBreakdown(draft, data.settings), [draft, data.settings])
   const vehicle = data.vehicles.find((v) => v.id === vehicleId)
+  const preview = useMemo(() => computeBreakdown(draft, data.settings, vehicle?.energyType), [draft, data.settings, vehicle])
 
   const update = (patch: Partial<PriceQuote>) => setDraft((prev) => ({ ...prev, ...patch }))
 
